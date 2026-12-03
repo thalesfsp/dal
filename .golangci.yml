@@ -7,6 +7,7 @@ linters:
     - depguard
     - err113
     - exhaustruct
+    - exhaustruct_v5 # v2.13 added this replacement for the disabled exhaustruct rule
     - gochecknoglobals
     - godox
     - interfacebloat

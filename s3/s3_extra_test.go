@@ -22,7 +22,7 @@ import (
 	"github.com/thalesfsp/dal/v3/storage"
 	"github.com/thalesfsp/params/v2/count"
 	"github.com/thalesfsp/params/v2/create"
-	"github.com/thalesfsp/params/v2/delete"
+	deleteparams "github.com/thalesfsp/params/v2/delete"
 	"github.com/thalesfsp/params/v2/list"
 	"github.com/thalesfsp/params/v2/retrieve"
 	"github.com/thalesfsp/params/v2/update"
@@ -424,7 +424,7 @@ func TestS3_CRUD_HappyPath(t *testing.T) {
 
 	beforeDeleted := str.GetCounterDeleted().Value()
 
-	require.NoError(t, str.Delete(t.Context(), "1", target, &delete.Delete{}))
+	require.NoError(t, str.Delete(t.Context(), "1", target, &deleteparams.Delete{}))
 	assert.EqualValues(t, beforeDeleted+1, str.GetCounterDeleted().Value())
 
 	beforeRetrievedFailed := str.GetCounterRetrievedFailed().Value()
@@ -735,24 +735,24 @@ func TestS3_Delete(t *testing.T) {
 	str, fake := sharedTestS3(t)
 
 	t.Run("empty-id", func(t *testing.T) {
-		err := str.Delete(t.Context(), "", "k", &delete.Delete{})
+		err := str.Delete(t.Context(), "", "k", &deleteparams.Delete{})
 		require.Error(t, err)
 	})
 
 	t.Run("target-missing", func(t *testing.T) {
-		err := str.Delete(t.Context(), "id", "", &delete.Delete{})
+		err := str.Delete(t.Context(), "id", "", &deleteparams.Delete{})
 		require.Error(t, err)
 	})
 
 	t.Run("option-error", func(t *testing.T) {
-		err := str.Delete(t.Context(), "id", "k", &delete.Delete{}, storage.WithPreHook[*delete.Delete](nil))
+		err := str.Delete(t.Context(), "id", "k", &deleteparams.Delete{}, storage.WithPreHook[*deleteparams.Delete](nil))
 		require.Error(t, err)
 	})
 
 	t.Run("pre-hook-error", func(t *testing.T) {
 		var called bool
 
-		err := str.Delete(t.Context(), "id", "k", &delete.Delete{}, storage.WithPreHook(hookRecorder[*delete.Delete](&called, errHook)))
+		err := str.Delete(t.Context(), "id", "k", &deleteparams.Delete{}, storage.WithPreHook(hookRecorder[*deleteparams.Delete](&called, errHook)))
 		require.Error(t, err)
 		assert.True(t, called)
 	})
@@ -760,7 +760,7 @@ func TestS3_Delete(t *testing.T) {
 	t.Run("post-hook-error", func(t *testing.T) {
 		var called bool
 
-		err := str.Delete(t.Context(), "id", "k", &delete.Delete{}, storage.WithPostHook(hookRecorder[*delete.Delete](&called, errHook)))
+		err := str.Delete(t.Context(), "id", "k", &deleteparams.Delete{}, storage.WithPostHook(hookRecorder[*deleteparams.Delete](&called, errHook)))
 		require.Error(t, err)
 		assert.True(t, called)
 	})
@@ -772,7 +772,7 @@ func TestS3_Delete(t *testing.T) {
 
 		before := str.GetCounterDeletedFailed().Value()
 
-		err := str.Delete(t.Context(), "id", "k", &delete.Delete{})
+		err := str.Delete(t.Context(), "id", "k", &deleteparams.Delete{})
 		require.Error(t, err)
 		assert.EqualValues(t, before+1, str.GetCounterDeletedFailed().Value())
 	})
@@ -781,9 +781,9 @@ func TestS3_Delete(t *testing.T) {
 		var preCalled, postCalled bool
 
 		err := str.Delete(
-			t.Context(), "id", "k", &delete.Delete{},
-			storage.WithPreHook(hookRecorder[*delete.Delete](&preCalled, nil)),
-			storage.WithPostHook(hookRecorder[*delete.Delete](&postCalled, nil)),
+			t.Context(), "id", "k", &deleteparams.Delete{},
+			storage.WithPreHook(hookRecorder[*deleteparams.Delete](&preCalled, nil)),
+			storage.WithPostHook(hookRecorder[*deleteparams.Delete](&postCalled, nil)),
 		)
 		require.NoError(t, err)
 		assert.True(t, preCalled)

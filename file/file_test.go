@@ -12,7 +12,7 @@ import (
 	"github.com/thalesfsp/params/v2/count"
 	"github.com/thalesfsp/params/v2/create"
 	"github.com/thalesfsp/params/v2/customsort"
-	"github.com/thalesfsp/params/v2/delete"
+	deleteparams "github.com/thalesfsp/params/v2/delete"
 	"github.com/thalesfsp/params/v2/list"
 	"github.com/thalesfsp/params/v2/retrieve"
 	"github.com/thalesfsp/params/v2/update"
@@ -94,7 +94,7 @@ func TestNew(t *testing.T) {
 			// Ensures that document will be deleted after the test even if it
 			// fails.
 			defer func() {
-				assert.NoError(t, str.Delete(ctx, tt.args.id, trgt, &delete.Delete{}))
+				assert.NoError(t, str.Delete(ctx, tt.args.id, trgt, &deleteparams.Delete{}))
 			}()
 
 			//////
@@ -180,7 +180,7 @@ func TestNew(t *testing.T) {
 			// Should be able to delete docs.
 			//////
 
-			assert.NoError(t, str.Delete(ctx, tt.args.id, trgt, &delete.Delete{}))
+			assert.NoError(t, str.Delete(ctx, tt.args.id, trgt, &deleteparams.Delete{}))
 
 			// Give enough time for the data to be deleted.
 			time.Sleep(1 * time.Second)

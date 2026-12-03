@@ -3,7 +3,7 @@ package shared
 import (
 	"github.com/thalesfsp/params/v2/count"
 	"github.com/thalesfsp/params/v2/create"
-	"github.com/thalesfsp/params/v2/delete"
+	deleteparams "github.com/thalesfsp/params/v2/delete"
 	"github.com/thalesfsp/params/v2/list"
 	"github.com/thalesfsp/params/v2/retrieve"
 	"github.com/thalesfsp/params/v2/update"
@@ -11,7 +11,7 @@ import (
 
 // Param is the set of operation params supported by MergeParams.
 type Param interface {
-	count.Count | create.Create | delete.Delete | list.List | retrieve.Retrieve | update.Update
+	count.Count | create.Create | deleteparams.Delete | list.List | retrieve.Retrieve | update.Update
 }
 
 // MergeParams returns a copy of defaults with fields set by overrides applied.
@@ -23,7 +23,7 @@ type Param interface {
 //     unset because it is `required`.
 //   - create.Create: nil Any and empty ID, Routing, and TTL are unset
 //     (`omitempty,gt=0`).
-//   - delete.Delete: empty ID is unset because it is `required`; empty Routing
+//   - deleteparams.Delete: empty ID is unset because it is `required`; empty Routing
 //     is unset (`omitempty,gt=0`); false Soft is meaningful and is always
 //     copied because the field has no `omitempty` validation; empty Target is
 //     genuinely ambiguous because it has no validation tag, but is treated as
@@ -57,8 +57,8 @@ func MergeParams[T Param](defaults, overrides *T) *T {
 		if src, ok := any(overrides).(*create.Create); ok {
 			mergeCreateParams(dst, src)
 		}
-	case *delete.Delete:
-		if src, ok := any(overrides).(*delete.Delete); ok {
+	case *deleteparams.Delete:
+		if src, ok := any(overrides).(*deleteparams.Delete); ok {
 			mergeDeleteParams(dst, src)
 		}
 	case *list.List:
@@ -102,7 +102,7 @@ func mergeCreateParams(dst, src *create.Create) {
 	}
 }
 
-func mergeDeleteParams(dst, src *delete.Delete) {
+func mergeDeleteParams(dst, src *deleteparams.Delete) {
 	if src.ID != "" {
 		dst.ID = src.ID
 	}

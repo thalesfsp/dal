@@ -24,7 +24,7 @@ import (
 	"github.com/thalesfsp/params/v2/count"
 	"github.com/thalesfsp/params/v2/create"
 	"github.com/thalesfsp/params/v2/customsort"
-	"github.com/thalesfsp/params/v2/delete"
+	deleteparams "github.com/thalesfsp/params/v2/delete"
 	"github.com/thalesfsp/params/v2/list"
 	"github.com/thalesfsp/params/v2/retrieve"
 	"github.com/thalesfsp/params/v2/update"
@@ -544,7 +544,7 @@ func TestSFTP_Offline_CRUD(t *testing.T) {
 	// Delete (non-nil prm), then confirm the file is gone.
 	//////
 
-	require.NoError(t, str.Delete(ctx, "id-1", trgt, &delete.Delete{}))
+	require.NoError(t, str.Delete(ctx, "id-1", trgt, &deleteparams.Delete{}))
 
 	var gone testDoc
 
@@ -1019,10 +1019,10 @@ func TestSFTP_Offline_Hooks(t *testing.T) {
 	// Delete.
 	//////
 
-	require.Error(t, str.Delete(ctx, "id", trgt, nil, hookOptions[*delete.Delete](true, false)...))
-	require.Error(t, str.Delete(ctx, "id", trgt, nil, hookOptions[*delete.Delete](false, true)...))
-	require.Error(t, str.Delete(ctx, "id", trgt, nil, storage.WithPreHook[*delete.Delete](nil)))
-	require.NoError(t, str.Delete(ctx, "id", trgt, nil, hookOptions[*delete.Delete](false, false)...))
+	require.Error(t, str.Delete(ctx, "id", trgt, nil, hookOptions[*deleteparams.Delete](true, false)...))
+	require.Error(t, str.Delete(ctx, "id", trgt, nil, hookOptions[*deleteparams.Delete](false, true)...))
+	require.Error(t, str.Delete(ctx, "id", trgt, nil, storage.WithPreHook[*deleteparams.Delete](nil)))
+	require.NoError(t, str.Delete(ctx, "id", trgt, nil, hookOptions[*deleteparams.Delete](false, false)...))
 }
 
 func TestSFTP_Offline_Singleton(t *testing.T) {

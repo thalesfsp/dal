@@ -6,7 +6,7 @@ import (
 
 	"github.com/thalesfsp/params/v2/count"
 	"github.com/thalesfsp/params/v2/create"
-	"github.com/thalesfsp/params/v2/delete"
+	deleteparams "github.com/thalesfsp/params/v2/delete"
 	"github.com/thalesfsp/params/v2/list"
 	"github.com/thalesfsp/params/v2/retrieve"
 	"github.com/thalesfsp/params/v2/update"
@@ -52,7 +52,7 @@ type IStorage interface {
 	Count(ctx context.Context, target string, prm *count.Count, options ...Func[*count.Count]) (int64, error)
 
 	// Delete data.
-	Delete(ctx context.Context, id, target string, prm *delete.Delete, options ...Func[*delete.Delete]) error
+	Delete(ctx context.Context, id, target string, prm *deleteparams.Delete, options ...Func[*deleteparams.Delete]) error
 
 	// Retrieve data.
 	Retrieve(ctx context.Context, id, target string, v any, prm *retrieve.Retrieve, options ...Func[*retrieve.Retrieve]) error
@@ -171,7 +171,7 @@ func Count(ctx context.Context, s IStorage, target string, prm *count.Count, opt
 }
 
 // Delete data.
-func Delete(ctx context.Context, s IStorage, id, target string, prm *delete.Delete, options ...Func[*delete.Delete]) error {
+func Delete(ctx context.Context, s IStorage, id, target string, prm *deleteparams.Delete, options ...Func[*deleteparams.Delete]) error {
 	return s.Delete(ctx, id, target, prm, options...)
 }
 

@@ -19,7 +19,7 @@ import (
 	"github.com/thalesfsp/params/v2/count"
 	"github.com/thalesfsp/params/v2/create"
 	"github.com/thalesfsp/params/v2/customsort"
-	"github.com/thalesfsp/params/v2/delete"
+	deleteparams "github.com/thalesfsp/params/v2/delete"
 	"github.com/thalesfsp/params/v2/list"
 	"github.com/thalesfsp/params/v2/retrieve"
 	"github.com/thalesfsp/params/v2/update"
@@ -353,7 +353,7 @@ func TestRedisOffline_CRUDRoundTrip(t *testing.T) {
 	assert.Empty(t, none.Items)
 
 	// Delete, then the document must be gone.
-	require.NoError(t, str.Delete(ctx, id, "", &delete.Delete{}))
+	require.NoError(t, str.Delete(ctx, id, "", &deleteparams.Delete{}))
 
 	err = str.Retrieve(ctx, id, "", &got, &retrieve.Retrieve{})
 	assert.Error(t, err, "retrieving a deleted document must fail")
@@ -874,17 +874,17 @@ func TestRedisOffline_Hooks(t *testing.T) {
 	})
 
 	t.Run("delete", func(t *testing.T) {
-		err := str.Delete(ctx, "hook-doc", "", nil, storage.WithPreHook[*delete.Delete](nil))
+		err := str.Delete(ctx, "hook-doc", "", nil, storage.WithPreHook[*deleteparams.Delete](nil))
 		assert.Error(t, err, "nil pre-hook option must fail")
 
 		err = str.Delete(ctx, "hook-doc", "", nil,
-			storage.WithPreHook[*delete.Delete](func(context.Context, storage.IStorage, string, string, any, *delete.Delete) error {
+			storage.WithPreHook[*deleteparams.Delete](func(context.Context, storage.IStorage, string, string, any, *deleteparams.Delete) error {
 				return errHookBoom
 			}))
 		assert.ErrorIs(t, err, errHookBoom)
 
 		err = str.Delete(ctx, "hook-doc", "", nil,
-			storage.WithPostHook[*delete.Delete](func(context.Context, storage.IStorage, string, string, any, *delete.Delete) error {
+			storage.WithPostHook[*deleteparams.Delete](func(context.Context, storage.IStorage, string, string, any, *deleteparams.Delete) error {
 				return errHookBoom
 			}))
 		assert.ErrorIs(t, err, errHookBoom)
@@ -892,12 +892,12 @@ func TestRedisOffline_Hooks(t *testing.T) {
 		var pre, post bool
 
 		err = str.Delete(ctx, "hook-doc", "", nil,
-			storage.WithPreHook[*delete.Delete](func(context.Context, storage.IStorage, string, string, any, *delete.Delete) error {
+			storage.WithPreHook[*deleteparams.Delete](func(context.Context, storage.IStorage, string, string, any, *deleteparams.Delete) error {
 				pre = true
 
 				return nil
 			}),
-			storage.WithPostHook[*delete.Delete](func(context.Context, storage.IStorage, string, string, any, *delete.Delete) error {
+			storage.WithPostHook[*deleteparams.Delete](func(context.Context, storage.IStorage, string, string, any, *deleteparams.Delete) error {
 				post = true
 
 				return nil

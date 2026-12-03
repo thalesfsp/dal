@@ -10,7 +10,7 @@ import (
 	"github.com/thalesfsp/dal/v3/storage"
 	"github.com/thalesfsp/params/v2/count"
 	"github.com/thalesfsp/params/v2/create"
-	"github.com/thalesfsp/params/v2/delete"
+	deleteparams "github.com/thalesfsp/params/v2/delete"
 	"github.com/thalesfsp/params/v2/list"
 	"github.com/thalesfsp/params/v2/retrieve"
 	"github.com/thalesfsp/params/v2/update"
@@ -100,11 +100,11 @@ func AssertMergedDefaults(t *testing.T, strg storage.IStorage, defaults Defaults
 	})
 
 	t.Run("Delete", func(t *testing.T) {
-		var got *delete.Delete
-		prm := &delete.Delete{Routing: callerRoute}
+		var got *deleteparams.Delete
+		prm := &deleteparams.Delete{Routing: callerRoute}
 
 		err := strg.Delete(t.Context(), id, target, prm, storage.WithPreHook(
-			func(_ context.Context, _ storage.IStorage, _, _ string, _ any, merged *delete.Delete) error {
+			func(_ context.Context, _ storage.IStorage, _, _ string, _ any, merged *deleteparams.Delete) error {
 				captured := *merged
 				got = &captured
 
@@ -113,7 +113,7 @@ func AssertMergedDefaults(t *testing.T, strg storage.IStorage, defaults Defaults
 		))
 		requireCaptured(t, err)
 
-		want := &delete.Delete{Routing: callerRoute}
+		want := &deleteparams.Delete{Routing: callerRoute}
 		requireParams(t, "Delete", got, want)
 	})
 

@@ -114,14 +114,15 @@ func TestBuildProjectionExpression(t *testing.T) {
 }
 
 func TestErrorHelpers(t *testing.T) {
-	notFound := &types.ResourceNotFoundException{Message: ptr("nope")}
-	condFailed := &types.ConditionalCheckFailedException{Message: ptr("cond")}
-	throughput := &types.ProvisionedThroughputExceededException{Message: ptr("slow")}
+	notFound := &types.ResourceNotFoundException{Message: new("nope")}
+	condFailed := &types.ConditionalCheckFailedException{Message: new("cond")}
+	throughput := &types.ProvisionedThroughputExceededException{Message: new("slow")}
 
 	var typedNotFound *types.ResourceNotFoundException
 	assert.True(t, errors.As(notFound, &typedNotFound))
 
 	assert.True(t, IsNotFoundError(notFound))
+	assert.True(t, IsNotFoundError(errors.Join(assert.AnError, notFound)))
 	assert.False(t, IsNotFoundError(nil))
 	assert.False(t, IsNotFoundError(assert.AnError))
 	assert.True(t, IsNotFoundError(customerror.NewHTTPError(http.StatusNotFound)))
@@ -175,8 +176,4 @@ func TestUnmarshalItemsRoundTrip(t *testing.T) {
 	var got []row
 	require.NoError(t, UnmarshalItems(items, &got))
 	assert.Equal(t, want, got)
-}
-
-func ptr(value string) *string {
-	return &value
 }

@@ -10,7 +10,7 @@ import (
 	"github.com/thalesfsp/params/v2/count"
 	"github.com/thalesfsp/params/v2/create"
 	"github.com/thalesfsp/params/v2/customsort"
-	"github.com/thalesfsp/params/v2/delete"
+	deleteparams "github.com/thalesfsp/params/v2/delete"
 	"github.com/thalesfsp/params/v2/field"
 	"github.com/thalesfsp/params/v2/list"
 	"github.com/thalesfsp/params/v2/retrieve"
@@ -50,8 +50,8 @@ func TestMergeParams_EveryField(t *testing.T) {
 			run: func(t *testing.T) {
 				t.Helper()
 
-				defaults := &delete.Delete{ID: "default-id", Routing: "default-route", Soft: true, Target: "default-target"}
-				overrides := &delete.Delete{ID: "caller-id", Routing: "caller-route", Soft: false, Target: "caller-target"}
+				defaults := &deleteparams.Delete{ID: "default-id", Routing: "default-route", Soft: true, Target: "default-target"}
+				overrides := &deleteparams.Delete{ID: "caller-id", Routing: "caller-route", Soft: false, Target: "caller-target"}
 				assertMerge(t, defaults, overrides, overrides)
 			},
 		},
@@ -142,9 +142,9 @@ func TestMergeParams_ZeroRules(t *testing.T) {
 	t.Run("meaningful explicit zeros override defaults", func(t *testing.T) {
 		t.Parallel()
 
-		deleteDefaults := &delete.Delete{Soft: true}
-		deleteOverrides := &delete.Delete{Soft: false}
-		assertMerge(t, deleteDefaults, deleteOverrides, &delete.Delete{Soft: false})
+		deleteDefaults := &deleteparams.Delete{Soft: true}
+		deleteOverrides := &deleteparams.Delete{Soft: false}
+		assertMerge(t, deleteDefaults, deleteOverrides, &deleteparams.Delete{Soft: false})
 
 		listDefaults := &list.List{Count: 8, Limit: 10, Offset: 6}
 		listOverrides := &list.List{Count: 0, Limit: 0, Offset: 0}

@@ -20,7 +20,7 @@ import (
 	"github.com/thalesfsp/params/v2/count"
 	"github.com/thalesfsp/params/v2/create"
 	"github.com/thalesfsp/params/v2/customsort"
-	"github.com/thalesfsp/params/v2/delete"
+	deleteparams "github.com/thalesfsp/params/v2/delete"
 	"github.com/thalesfsp/params/v2/list"
 	"github.com/thalesfsp/params/v2/retrieve"
 	"github.com/thalesfsp/params/v2/update"
@@ -333,10 +333,10 @@ func (es *ElasticSearch) Count(ctx context.Context, target string, prm *count.Co
 }
 
 // Delete removes data.
-func (es *ElasticSearch) Delete(ctx context.Context, id, target string, prm *delete.Delete, options ...storage.Func[*delete.Delete]) error {
+func (es *ElasticSearch) Delete(ctx context.Context, id, target string, prm *deleteparams.Delete, options ...storage.Func[*deleteparams.Delete]) error {
 	var trgt string
 
-	_, err := envelope.Run[delete.Delete, envelope.Void](ctx, envelope.Config[delete.Delete]{
+	_, err := envelope.Run[deleteparams.Delete, envelope.Void](ctx, envelope.Config[deleteparams.Delete]{
 		Storage:        es,
 		Adapter:        Name,
 		Status:         status.Deleted.String(),
@@ -346,8 +346,8 @@ func (es *ElasticSearch) Delete(ctx context.Context, id, target string, prm *del
 		RequiresID:     true,
 		SuccessCounter: es.GetCounterDeleted(),
 		FailureCounter: es.GetCounterDeletedFailed(),
-		NewParams: func() (*delete.Delete, error) {
-			params, err := delete.New()
+		NewParams: func() (*deleteparams.Delete, error) {
+			params, err := deleteparams.New()
 			if err != nil {
 				return nil, err
 			}
@@ -357,7 +357,7 @@ func (es *ElasticSearch) Delete(ctx context.Context, id, target string, prm *del
 
 			return params, err
 		},
-	}, func(ctx context.Context, params *delete.Delete) (envelope.Result[envelope.Void], error) {
+	}, func(ctx context.Context, params *deleteparams.Delete) (envelope.Result[envelope.Void], error) {
 		reqOpts := []func(*esapi.DeleteRequest){es.Client.Delete.WithContext(ctx)}
 		if params.Routing != "" {
 			reqOpts = append(reqOpts, es.Client.Delete.WithRouting(params.Routing))

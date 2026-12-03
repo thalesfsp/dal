@@ -18,7 +18,7 @@ import (
 	"github.com/thalesfsp/params/v2/count"
 	"github.com/thalesfsp/params/v2/create"
 	"github.com/thalesfsp/params/v2/customsort"
-	"github.com/thalesfsp/params/v2/delete"
+	deleteparams "github.com/thalesfsp/params/v2/delete"
 	"github.com/thalesfsp/params/v2/list"
 	"github.com/thalesfsp/params/v2/retrieve"
 	"github.com/thalesfsp/params/v2/update"
@@ -191,7 +191,7 @@ func TestFile_CRUDRoundTrip(t *testing.T) {
 	require.NoError(t, str.Retrieve(ctx, "id-1", target, &updated, &retrieve.Retrieve{}))
 	assert.Equal(t, shared.DocumentNameUpdated, updated.Name)
 
-	require.NoError(t, str.Delete(ctx, "id-1", target, &delete.Delete{}))
+	require.NoError(t, str.Delete(ctx, "id-1", target, &deleteparams.Delete{}))
 	assert.NoFileExists(t, target)
 }
 
@@ -448,7 +448,7 @@ func TestFile_DeleteMissingIsIdempotent(t *testing.T) {
 	ctx := t.Context()
 	str := newTestStorage(t)
 
-	assert.NoError(t, str.Delete(ctx, "id-1", filepath.Join(t.TempDir(), "missing.json"), &delete.Delete{}))
+	assert.NoError(t, str.Delete(ctx, "id-1", filepath.Join(t.TempDir(), "missing.json"), &deleteparams.Delete{}))
 }
 
 // Regression: the CreateIfNotExist pre-creation used to drop its *os.File

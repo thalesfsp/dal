@@ -11,7 +11,7 @@ import (
 	"github.com/thalesfsp/dal/v3/storage"
 	"github.com/thalesfsp/params/v2/count"
 	"github.com/thalesfsp/params/v2/create"
-	"github.com/thalesfsp/params/v2/delete"
+	deleteparams "github.com/thalesfsp/params/v2/delete"
 	"github.com/thalesfsp/params/v2/list"
 	"github.com/thalesfsp/params/v2/retrieve"
 	"github.com/thalesfsp/params/v2/update"
@@ -82,15 +82,15 @@ func TestBolt_Count_PostHookErrorAndSuccess(t *testing.T) {
 func TestBolt_Delete_OptionError(t *testing.T) {
 	str := newTestStorage(t)
 
-	err := str.Delete(t.Context(), "id-1", "docs", &delete.Delete{}, storage.WithPreHook[*delete.Delete](nil))
+	err := str.Delete(t.Context(), "id-1", "docs", &deleteparams.Delete{}, storage.WithPreHook[*deleteparams.Delete](nil))
 	require.Error(t, err)
 }
 
 func TestBolt_Delete_PreHookError(t *testing.T) {
 	str := newTestStorage(t)
 
-	err := str.Delete(t.Context(), "id-1", "docs", &delete.Delete{},
-		storage.WithPreHook(func(_ context.Context, _ storage.IStorage, _, _ string, _ any, _ *delete.Delete) error {
+	err := str.Delete(t.Context(), "id-1", "docs", &deleteparams.Delete{},
+		storage.WithPreHook(func(_ context.Context, _ storage.IStorage, _, _ string, _ any, _ *deleteparams.Delete) error {
 			return errBranchPre
 		}))
 	require.ErrorIs(t, err, errBranchPre)
@@ -102,16 +102,16 @@ func TestBolt_Delete_PostHookErrorAndSuccess(t *testing.T) {
 	_, err := str.Create(t.Context(), "id-1", "docs", shared.TestData, &create.Create{})
 	require.NoError(t, err)
 
-	err = str.Delete(t.Context(), "id-1", "docs", &delete.Delete{},
-		storage.WithPostHook(func(_ context.Context, _ storage.IStorage, _, _ string, _ any, _ *delete.Delete) error {
+	err = str.Delete(t.Context(), "id-1", "docs", &deleteparams.Delete{},
+		storage.WithPostHook(func(_ context.Context, _ storage.IStorage, _, _ string, _ any, _ *deleteparams.Delete) error {
 			return errBranchPost
 		}))
 	require.ErrorIs(t, err, errBranchPost)
 
 	var called bool
 
-	err = str.Delete(t.Context(), "id-1", "docs", &delete.Delete{},
-		storage.WithPostHook(func(_ context.Context, _ storage.IStorage, _, _ string, _ any, _ *delete.Delete) error {
+	err = str.Delete(t.Context(), "id-1", "docs", &deleteparams.Delete{},
+		storage.WithPostHook(func(_ context.Context, _ storage.IStorage, _, _ string, _ any, _ *deleteparams.Delete) error {
 			called = true
 
 			return nil

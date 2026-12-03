@@ -14,7 +14,7 @@ import (
 	"github.com/thalesfsp/params/v2/count"
 	"github.com/thalesfsp/params/v2/create"
 	"github.com/thalesfsp/params/v2/customsort"
-	"github.com/thalesfsp/params/v2/delete"
+	deleteparams "github.com/thalesfsp/params/v2/delete"
 	"github.com/thalesfsp/params/v2/list"
 	"github.com/thalesfsp/params/v2/retrieve"
 	"github.com/thalesfsp/params/v2/update"
@@ -60,7 +60,7 @@ func TestMemory_CRUDRoundTrip(t *testing.T) {
 	require.NoError(t, str.Retrieve(ctx, "doc-1", "", &updated, &retrieve.Retrieve{}))
 	assert.Equal(t, shared.DocumentNameUpdated, updated.Name)
 
-	require.NoError(t, str.Delete(ctx, "doc-1", "", &delete.Delete{}))
+	require.NoError(t, str.Delete(ctx, "doc-1", "", &deleteparams.Delete{}))
 
 	err = str.Retrieve(ctx, "doc-1", "", &got, &retrieve.Retrieve{})
 	assert.Error(t, err, "retrieving a deleted document must fail")
@@ -104,7 +104,7 @@ func TestMemory_BadPaths(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, 404, cE.StatusCode)
 
-	err = str.Delete(ctx, "", "", &delete.Delete{})
+	err = str.Delete(ctx, "", "", &deleteparams.Delete{})
 	assert.Error(t, err, "empty id must be rejected")
 }
 
@@ -382,7 +382,7 @@ func TestMemory_ConcurrentCRUD(t *testing.T) {
 			_, err = str.Count(ctx, "", &count.Count{Search: "conc-*"})
 			assert.NoError(t, err)
 
-			assert.NoError(t, str.Delete(ctx, id, "", &delete.Delete{}))
+			assert.NoError(t, str.Delete(ctx, id, "", &deleteparams.Delete{}))
 		}(i)
 	}
 

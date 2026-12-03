@@ -5,8 +5,15 @@
 PROJECT_FULL_NAME := dal
 
 HAS_GODOC := $(shell command -v godoc;)
-HAS_GOLANGCI := $(shell command -v golangci-lint;)
 HAS_DOCKER_COMPOSE := $(shell command -v docker-compose;)
+GOLANGCI_LINT := github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
+CONFIGURER := github.com/thalesfsp/configurer@v1.7.1
+CI_TARGETS := lint test coverage
+
+# Keep Go subprocesses on the same installation when mise sets GOROOT.
+ifneq ($(strip $(GOROOT)),)
+export PATH := $(GOROOT)/bin:$(PATH)
+endif
 
 default: ci
 
@@ -25,7 +32,7 @@ endif
 # Entries.
 ###
 
-ci: lint test coverage
+ci: $(CI_TARGETS)
 ci-integration: lint test-integration coverage
 ci-integration-local: lint test-integration-local coverage
 
@@ -34,7 +41,6 @@ coverage:
 
 deps:
 	@go install golang.org/x/tools/cmd/godoc@latest
-	@go install github.com/golangci/golangci-lint/cmd/golangci-lint@v1.64.8
 
 infra-start:
 ifndef HAS_DOCKER_COMPOSE
@@ -63,22 +69,18 @@ endif
 	@godoc -http :6060
 
 lint:
-ifndef HAS_GOLANGCI
-	@echo "Could not find golangci-list, installing it and any other missing tool(s)"
-	@make deps
-endif
-	@golangci-lint run -v -c .golangci.yml && echo "Lint OK"
+	@go run $(GOLANGCI_LINT) run --timeout 10m -v -c .golangci.yml ./... && echo "Lint OK"
 
 test:
-	@ENVIRONMENT="testing" configurer l d -f testing.env -- go test -timeout 30s -short -v -race -cover \
+	@ENVIRONMENT="testing" go run $(CONFIGURER) l d -f testing.env -- go test -timeout 30s -short -v -race -cover \
 	-coverprofile=coverage.out ./... && echo "Test OK"
 
 test-integration:
-	@ENVIRONMENT="integration" configurer l d -f integration.env -- go test -timeout 120s -v -race \
+	@ENVIRONMENT="integration" go run $(CONFIGURER) l d -f integration.env -- go test -timeout 120s -v -race \
 	-cover -coverprofile=coverage.out ./... && echo "Integration test OK"
 
 test-integration-local:
-	@ENVIRONMENT="integration" configurer l d -f integration-local.env -- go test -timeout 120s -v -race \
+	@ENVIRONMENT="integration" go run $(CONFIGURER) l d -f integration-local.env -- go test -timeout 120s -v -race \
 	-cover -coverprofile=coverage.out ./... && echo "Integration test OK"
 
 .PHONY: ci \
