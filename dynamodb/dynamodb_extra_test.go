@@ -22,7 +22,7 @@ import (
 	"github.com/thalesfsp/params/v2/count"
 	"github.com/thalesfsp/params/v2/create"
 	"github.com/thalesfsp/params/v2/customsort"
-	"github.com/thalesfsp/params/v2/delete"
+	deleteparams "github.com/thalesfsp/params/v2/delete"
 	"github.com/thalesfsp/params/v2/list"
 	"github.com/thalesfsp/params/v2/retrieve"
 	"github.com/thalesfsp/params/v2/update"
@@ -635,7 +635,7 @@ func TestDynamoDB_CRUD_HappyPath(t *testing.T) {
 
 	beforeDeleted := str.GetCounterDeleted().Value()
 
-	require.NoError(t, str.Delete(t.Context(), "1", table, &delete.Delete{}))
+	require.NoError(t, str.Delete(t.Context(), "1", table, &deleteparams.Delete{}))
 	assert.EqualValues(t, beforeDeleted+1, str.GetCounterDeleted().Value())
 
 	beforeRetrievedFailed := str.GetCounterRetrievedFailed().Value()
@@ -876,24 +876,24 @@ func TestDynamoDB_Delete(t *testing.T) {
 	const table = "table-delete"
 
 	t.Run("empty-id", func(t *testing.T) {
-		err := str.Delete(t.Context(), "", table, &delete.Delete{})
+		err := str.Delete(t.Context(), "", table, &deleteparams.Delete{})
 		require.Error(t, err)
 	})
 
 	t.Run("target-missing", func(t *testing.T) {
-		err := str.Delete(t.Context(), "id", "", &delete.Delete{})
+		err := str.Delete(t.Context(), "id", "", &deleteparams.Delete{})
 		require.Error(t, err)
 	})
 
 	t.Run("option-error", func(t *testing.T) {
-		err := str.Delete(t.Context(), "id", table, &delete.Delete{}, storage.WithPreHook[*delete.Delete](nil))
+		err := str.Delete(t.Context(), "id", table, &deleteparams.Delete{}, storage.WithPreHook[*deleteparams.Delete](nil))
 		require.Error(t, err)
 	})
 
 	t.Run("pre-hook-error", func(t *testing.T) {
 		var called bool
 
-		err := str.Delete(t.Context(), "id", table, &delete.Delete{}, storage.WithPreHook(hookRecorder[*delete.Delete](&called, errHook)))
+		err := str.Delete(t.Context(), "id", table, &deleteparams.Delete{}, storage.WithPreHook(hookRecorder[*deleteparams.Delete](&called, errHook)))
 		require.Error(t, err)
 		assert.True(t, called)
 	})
@@ -901,7 +901,7 @@ func TestDynamoDB_Delete(t *testing.T) {
 	t.Run("post-hook-error", func(t *testing.T) {
 		var called bool
 
-		err := str.Delete(t.Context(), "id", table, &delete.Delete{}, storage.WithPostHook(hookRecorder[*delete.Delete](&called, errHook)))
+		err := str.Delete(t.Context(), "id", table, &deleteparams.Delete{}, storage.WithPostHook(hookRecorder[*deleteparams.Delete](&called, errHook)))
 		require.Error(t, err)
 		assert.True(t, called)
 	})
@@ -913,7 +913,7 @@ func TestDynamoDB_Delete(t *testing.T) {
 
 		before := str.GetCounterDeletedFailed().Value()
 
-		err := str.Delete(t.Context(), "id", table, &delete.Delete{})
+		err := str.Delete(t.Context(), "id", table, &deleteparams.Delete{})
 		require.Error(t, err)
 		assert.EqualValues(t, before+1, str.GetCounterDeletedFailed().Value())
 	})
@@ -924,9 +924,9 @@ func TestDynamoDB_Delete(t *testing.T) {
 		var preCalled, postCalled bool
 
 		err := str.Delete(
-			t.Context(), "d1", table, &delete.Delete{},
-			storage.WithPreHook(hookRecorder[*delete.Delete](&preCalled, nil)),
-			storage.WithPostHook(hookRecorder[*delete.Delete](&postCalled, nil)),
+			t.Context(), "d1", table, &deleteparams.Delete{},
+			storage.WithPreHook(hookRecorder[*deleteparams.Delete](&preCalled, nil)),
+			storage.WithPostHook(hookRecorder[*deleteparams.Delete](&postCalled, nil)),
 		)
 		require.NoError(t, err)
 		assert.True(t, preCalled)
@@ -1093,9 +1093,9 @@ func TestDynamoDB_Count(t *testing.T) {
 		require.NoError(t, json.Unmarshal(reqs[len(reqs)-1].body, &sent))
 		require.Len(t, sent.ExpressionAttributeNames, 1)
 
-		for placeholder, real := range sent.ExpressionAttributeNames {
+		for placeholder, attributeName := range sent.ExpressionAttributeNames {
 			assert.Regexp(t, `^#[A-Za-z0-9_]+$`, placeholder)
-			assert.Equal(t, "created-at", real)
+			assert.Equal(t, "created-at", attributeName)
 		}
 	})
 
@@ -1226,9 +1226,9 @@ func TestDynamoDB_List(t *testing.T) {
 		require.NotNil(t, sent.ProjectionExpression)
 		require.Len(t, sent.ExpressionAttributeNames, 1)
 
-		for placeholder, real := range sent.ExpressionAttributeNames {
+		for placeholder, attributeName := range sent.ExpressionAttributeNames {
 			assert.Regexp(t, `^#[A-Za-z0-9_]+$`, placeholder)
-			assert.Equal(t, "created-at", real)
+			assert.Equal(t, "created-at", attributeName)
 		}
 	})
 
@@ -1270,8 +1270,8 @@ func TestDynamoDB_List(t *testing.T) {
 
 		var foundSanitized bool
 
-		for placeholder, real := range sent.ExpressionAttributeNames {
-			if real == "created-at" {
+		for placeholder, attributeName := range sent.ExpressionAttributeNames {
+			if attributeName == "created-at" {
 				assert.Regexp(t, `^#f[A-Za-z0-9_]+$`, placeholder)
 
 				foundSanitized = true

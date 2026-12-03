@@ -8,7 +8,7 @@ import (
 	"github.com/thalesfsp/dal/v3/internal/shared"
 	"github.com/thalesfsp/params/v2/count"
 	"github.com/thalesfsp/params/v2/create"
-	"github.com/thalesfsp/params/v2/delete"
+	deleteparams "github.com/thalesfsp/params/v2/delete"
 	"github.com/thalesfsp/params/v2/list"
 	"github.com/thalesfsp/params/v2/retrieve"
 	"github.com/thalesfsp/params/v2/update"
@@ -24,7 +24,7 @@ var m1 = &Mock{
 		return 10, nil
 	},
 
-	MockDelete: func(ctx context.Context, id, target string, prm *delete.Delete, options ...Func[*delete.Delete]) error {
+	MockDelete: func(ctx context.Context, id, target string, prm *deleteparams.Delete, options ...Func[*deleteparams.Delete]) error {
 		return nil
 	},
 
@@ -60,7 +60,7 @@ var m2 = &Mock{
 		return 20, nil
 	},
 
-	MockDelete: func(ctx context.Context, id, target string, prm *delete.Delete, options ...Func[*delete.Delete]) error {
+	MockDelete: func(ctx context.Context, id, target string, prm *deleteparams.Delete, options ...Func[*deleteparams.Delete]) error {
 		return nil
 	},
 

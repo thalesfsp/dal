@@ -15,7 +15,7 @@ import (
 	"github.com/thalesfsp/dal/v3/tracing"
 	"github.com/thalesfsp/params/v2/count"
 	"github.com/thalesfsp/params/v2/create"
-	"github.com/thalesfsp/params/v2/delete"
+	deleteparams "github.com/thalesfsp/params/v2/delete"
 	"github.com/thalesfsp/params/v2/list"
 	"github.com/thalesfsp/params/v2/retrieve"
 	"github.com/thalesfsp/params/v2/update"
@@ -118,7 +118,7 @@ func TestMongoDBOperationEnvelope(t *testing.T) {
 				if preErr == nil {
 					dep.addResponses(mockCreateSuccessResponse(bson.E{Key: "n", Value: 1}))
 				}
-				err := str.Delete(ctx, "seed", testColl, nil, mongoEnvelopeHooks[*delete.Delete](preErr, events)...)
+				err := str.Delete(ctx, "seed", testColl, nil, mongoEnvelopeHooks[*deleteparams.Delete](preErr, events)...)
 				return nil, err
 			},
 		},

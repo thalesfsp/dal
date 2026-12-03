@@ -6,7 +6,7 @@ import (
 	"github.com/thalesfsp/concurrentloop"
 	"github.com/thalesfsp/params/v2/count"
 	"github.com/thalesfsp/params/v2/create"
-	"github.com/thalesfsp/params/v2/delete"
+	deleteparams "github.com/thalesfsp/params/v2/delete"
 	"github.com/thalesfsp/params/v2/list"
 	"github.com/thalesfsp/params/v2/retrieve"
 	"github.com/thalesfsp/params/v2/update"
@@ -102,8 +102,8 @@ func DeleteFromMany(
 	ctx context.Context,
 	m Map,
 	id, target string,
-	prm *delete.Delete,
-	options ...Func[*delete.Delete],
+	prm *deleteparams.Delete,
+	options ...Func[*deleteparams.Delete],
 ) ([]bool, error) {
 	r, errs := concurrentloop.Map(ctx, m.ToSlice(), func(ctx context.Context, s IStorage) (bool, error) {
 		if err := Delete(ctx, s, id, target, prm, options...); err != nil {
@@ -218,7 +218,7 @@ func DeleteMany(
 	ctx context.Context,
 	str IStorage,
 	target string,
-	prm *delete.Delete,
+	prm *deleteparams.Delete,
 	ids ...string,
 ) ([]bool, error) {
 	r, errs := concurrentloop.Map(ctx, ids, func(ctx context.Context, id string) (bool, error) {

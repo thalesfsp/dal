@@ -21,7 +21,7 @@ import (
 	"github.com/thalesfsp/params/v2/count"
 	"github.com/thalesfsp/params/v2/create"
 	"github.com/thalesfsp/params/v2/customsort"
-	"github.com/thalesfsp/params/v2/delete"
+	deleteparams "github.com/thalesfsp/params/v2/delete"
 	"github.com/thalesfsp/params/v2/list"
 	"github.com/thalesfsp/params/v2/retrieve"
 	"github.com/thalesfsp/params/v2/update"
@@ -711,22 +711,22 @@ func TestCount_ServerErrorResponse(t *testing.T) {
 func TestDelete_EmptyID(t *testing.T) {
 	es, _, _ := newTestES(t, "idx")
 
-	err := es.Delete(t.Context(), "", "idx", &delete.Delete{})
+	err := es.Delete(t.Context(), "", "idx", &deleteparams.Delete{})
 	require.Error(t, err)
 }
 
 func TestDelete_OptionError(t *testing.T) {
 	es, _, _ := newTestES(t, "idx")
 
-	err := es.Delete(t.Context(), "id-1", "idx", &delete.Delete{}, storage.WithPreHook[*delete.Delete](nil))
+	err := es.Delete(t.Context(), "id-1", "idx", &deleteparams.Delete{}, storage.WithPreHook[*deleteparams.Delete](nil))
 	require.Error(t, err)
 }
 
 func TestDelete_PreHookError(t *testing.T) {
 	es, _, _ := newTestES(t, "idx")
 
-	err := es.Delete(t.Context(), "id-1", "idx", &delete.Delete{},
-		storage.WithPreHook(func(_ context.Context, _ storage.IStorage, _, _ string, _ any, _ *delete.Delete) error {
+	err := es.Delete(t.Context(), "id-1", "idx", &deleteparams.Delete{},
+		storage.WithPreHook(func(_ context.Context, _ storage.IStorage, _, _ string, _ any, _ *deleteparams.Delete) error {
 			return errBranchPre
 		}))
 	require.ErrorIs(t, err, errBranchPre)
@@ -739,8 +739,8 @@ func TestDelete_PostHookErrorAndSuccess(t *testing.T) {
 	store.docs["idx"] = map[string]map[string]any{"id-1": {"name": "a"}}
 	store.mu.Unlock()
 
-	err := es.Delete(t.Context(), "id-1", "idx", &delete.Delete{},
-		storage.WithPostHook(func(_ context.Context, _ storage.IStorage, _, _ string, _ any, _ *delete.Delete) error {
+	err := es.Delete(t.Context(), "id-1", "idx", &deleteparams.Delete{},
+		storage.WithPostHook(func(_ context.Context, _ storage.IStorage, _, _ string, _ any, _ *deleteparams.Delete) error {
 			return errBranchPost
 		}))
 	require.Error(t, err)
@@ -751,8 +751,8 @@ func TestDelete_PostHookErrorAndSuccess(t *testing.T) {
 
 	var called bool
 
-	err = es.Delete(t.Context(), "id-1", "idx", &delete.Delete{},
-		storage.WithPostHook(func(_ context.Context, _ storage.IStorage, _, _ string, _ any, _ *delete.Delete) error {
+	err = es.Delete(t.Context(), "id-1", "idx", &deleteparams.Delete{},
+		storage.WithPostHook(func(_ context.Context, _ storage.IStorage, _, _ string, _ any, _ *deleteparams.Delete) error {
 			called = true
 
 			return nil
@@ -764,7 +764,7 @@ func TestDelete_PostHookErrorAndSuccess(t *testing.T) {
 func TestDelete_NotFound404(t *testing.T) {
 	es, _, _ := newTestES(t, "idx")
 
-	err := es.Delete(t.Context(), "missing", "idx", &delete.Delete{})
+	err := es.Delete(t.Context(), "missing", "idx", &deleteparams.Delete{})
 	require.Error(t, err)
 	assert.True(t, customerror.IsHTTPStatus(err, http.StatusNotFound))
 }
@@ -776,7 +776,7 @@ func TestDelete_RoutingPropagation(t *testing.T) {
 	store.docs["idx"] = map[string]map[string]any{"id-1": {"name": "a"}}
 	store.mu.Unlock()
 
-	err := es.Delete(t.Context(), "id-1", "idx", &delete.Delete{Routing: "myroute"})
+	err := es.Delete(t.Context(), "id-1", "idx", &deleteparams.Delete{Routing: "myroute"})
 	require.NoError(t, err)
 
 	assert.Contains(t, srv.Last().Query, "routing=myroute")
@@ -786,14 +786,14 @@ func TestDelete_TransportError(t *testing.T) {
 	es, _, srv := newTestES(t, "idx")
 	srv.Close()
 
-	err := es.Delete(t.Context(), "id-1", "idx", &delete.Delete{})
+	err := es.Delete(t.Context(), "id-1", "idx", &deleteparams.Delete{})
 	require.Error(t, err)
 }
 
 func TestDelete_TargetResolutionFailure(t *testing.T) {
 	es, _, _ := newTestES(t, "")
 
-	err := es.Delete(t.Context(), "id-1", "", &delete.Delete{})
+	err := es.Delete(t.Context(), "id-1", "", &deleteparams.Delete{})
 	require.Error(t, err)
 }
 
@@ -1543,6 +1543,6 @@ func TestDelete_MalformedErrorBody(t *testing.T) {
 	es, err := NewWithIndex(t.Context(), "idx", Config{Addresses: []string{srv.URL}})
 	require.NoError(t, err)
 
-	err = es.Delete(t.Context(), "id-1", "idx", &delete.Delete{})
+	err = es.Delete(t.Context(), "id-1", "idx", &deleteparams.Delete{})
 	require.Error(t, err)
 }

@@ -10,7 +10,7 @@ import (
 	"github.com/thalesfsp/params/v2/count"
 	"github.com/thalesfsp/params/v2/create"
 	"github.com/thalesfsp/params/v2/customsort"
-	"github.com/thalesfsp/params/v2/delete"
+	deleteparams "github.com/thalesfsp/params/v2/delete"
 	"github.com/thalesfsp/params/v2/list"
 	"github.com/thalesfsp/params/v2/retrieve"
 )
@@ -137,7 +137,7 @@ func Example_delete() {
 		panic(err)
 	}
 
-	if err := str.Delete(ctx, "temp-1", "items", &delete.Delete{}); err != nil {
+	if err := str.Delete(ctx, "temp-1", "items", &deleteparams.Delete{}); err != nil {
 		panic(err)
 	}
 

@@ -23,7 +23,7 @@ import (
 	"github.com/thalesfsp/params/v2/count"
 	"github.com/thalesfsp/params/v2/create"
 	"github.com/thalesfsp/params/v2/customsort"
-	"github.com/thalesfsp/params/v2/delete"
+	deleteparams "github.com/thalesfsp/params/v2/delete"
 	"github.com/thalesfsp/params/v2/list"
 	"github.com/thalesfsp/params/v2/retrieve"
 	"github.com/thalesfsp/params/v2/update"
@@ -224,10 +224,10 @@ func (d *DynamoDB) Count(ctx context.Context, target string, prm *count.Count, o
 }
 
 // Delete removes data.
-func (d *DynamoDB) Delete(ctx context.Context, id, target string, prm *delete.Delete, options ...storage.Func[*delete.Delete]) error {
+func (d *DynamoDB) Delete(ctx context.Context, id, target string, prm *deleteparams.Delete, options ...storage.Func[*deleteparams.Delete]) error {
 	var trgt string
 
-	_, err := envelope.Run[delete.Delete, envelope.Void](ctx, envelope.Config[delete.Delete]{
+	_, err := envelope.Run[deleteparams.Delete, envelope.Void](ctx, envelope.Config[deleteparams.Delete]{
 		Storage:        d,
 		Adapter:        Name,
 		Status:         status.Deleted.String(),
@@ -237,8 +237,8 @@ func (d *DynamoDB) Delete(ctx context.Context, id, target string, prm *delete.De
 		RequiresID:     true,
 		SuccessCounter: d.GetCounterDeleted(),
 		FailureCounter: d.GetCounterDeletedFailed(),
-		NewParams: func() (*delete.Delete, error) {
-			params, err := delete.New()
+		NewParams: func() (*deleteparams.Delete, error) {
+			params, err := deleteparams.New()
 			if err != nil {
 				return nil, err
 			}
@@ -248,7 +248,7 @@ func (d *DynamoDB) Delete(ctx context.Context, id, target string, prm *delete.De
 
 			return params, err
 		},
-	}, func(ctx context.Context, _ *delete.Delete) (envelope.Result[envelope.Void], error) {
+	}, func(ctx context.Context, _ *deleteparams.Delete) (envelope.Result[envelope.Void], error) {
 		key, err := attributevalue.Marshal(id)
 		if err != nil {
 			return envelope.Result[envelope.Void]{}, customerror.NewFailedToError(

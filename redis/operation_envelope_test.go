@@ -16,7 +16,7 @@ import (
 	"github.com/thalesfsp/dal/v3/tracing"
 	"github.com/thalesfsp/params/v2/count"
 	"github.com/thalesfsp/params/v2/create"
-	"github.com/thalesfsp/params/v2/delete"
+	deleteparams "github.com/thalesfsp/params/v2/delete"
 	"github.com/thalesfsp/params/v2/list"
 	"github.com/thalesfsp/params/v2/retrieve"
 	"github.com/thalesfsp/params/v2/update"
@@ -111,7 +111,7 @@ func TestRedisOperationEnvelope(t *testing.T) {
 		{
 			name: "delete", success: str.GetCounterDeleted(), failure: str.GetCounterDeletedFailed(),
 			invoke: func(preErr error, events *[]string) (any, error) {
-				err := str.Delete(ctx, "created", "", nil, redisEnvelopeHooks[*delete.Delete](preErr, events)...)
+				err := str.Delete(ctx, "created", "", nil, redisEnvelopeHooks[*deleteparams.Delete](preErr, events)...)
 				return nil, err
 			},
 		},

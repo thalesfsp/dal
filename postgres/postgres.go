@@ -23,7 +23,7 @@ import (
 	"github.com/thalesfsp/params/v2/count"
 	"github.com/thalesfsp/params/v2/create"
 	"github.com/thalesfsp/params/v2/customsort"
-	"github.com/thalesfsp/params/v2/delete"
+	deleteparams "github.com/thalesfsp/params/v2/delete"
 	"github.com/thalesfsp/params/v2/list"
 	"github.com/thalesfsp/params/v2/retrieve"
 	"github.com/thalesfsp/params/v2/update"
@@ -193,10 +193,10 @@ func (p *Postgres) Count(ctx context.Context, target string, prm *count.Count, o
 }
 
 // Delete removes data.
-func (p *Postgres) Delete(ctx context.Context, id, target string, prm *delete.Delete, options ...storage.Func[*delete.Delete]) error {
+func (p *Postgres) Delete(ctx context.Context, id, target string, prm *deleteparams.Delete, options ...storage.Func[*deleteparams.Delete]) error {
 	var trgt string
 
-	_, err := envelope.Run[delete.Delete, envelope.Void](ctx, envelope.Config[delete.Delete]{
+	_, err := envelope.Run[deleteparams.Delete, envelope.Void](ctx, envelope.Config[deleteparams.Delete]{
 		Storage: p,
 		Adapter: Name,
 		Status:  status.Deleted.String(),
@@ -210,11 +210,11 @@ func (p *Postgres) Delete(ctx context.Context, id, target string, prm *delete.De
 		},
 		Param:          prm,
 		Options:        options,
-		NewParams:      delete.New,
+		NewParams:      deleteparams.New,
 		RequiresID:     true,
 		SuccessCounter: p.GetCounterDeleted(),
 		FailureCounter: p.GetCounterDeletedFailed(),
-	}, func(ctx context.Context, _ *delete.Delete) (envelope.Result[envelope.Void], error) {
+	}, func(ctx context.Context, _ *deleteparams.Delete) (envelope.Result[envelope.Void], error) {
 		ds := goqu.Dialect(Name).Delete(trgt).Where(goqu.C("id").Eq(id))
 
 		// Convert the query to SQL, and arguments.

@@ -14,7 +14,7 @@ import (
 	"github.com/thalesfsp/dal/v3/storage"
 	"github.com/thalesfsp/params/v2/count"
 	"github.com/thalesfsp/params/v2/create"
-	"github.com/thalesfsp/params/v2/delete"
+	deleteparams "github.com/thalesfsp/params/v2/delete"
 	"github.com/thalesfsp/params/v2/list"
 	"github.com/thalesfsp/params/v2/retrieve"
 	"github.com/thalesfsp/params/v2/update"
@@ -129,22 +129,22 @@ func TestFile_Count_BadGlobPattern(t *testing.T) {
 func TestFile_Delete_EmptyID(t *testing.T) {
 	str := newTestStorage(t)
 
-	err := str.Delete(t.Context(), "", filepath.Join(t.TempDir(), "x.json"), &delete.Delete{})
+	err := str.Delete(t.Context(), "", filepath.Join(t.TempDir(), "x.json"), &deleteparams.Delete{})
 	require.Error(t, err)
 }
 
 func TestFile_Delete_OptionError(t *testing.T) {
 	str := newTestStorage(t)
 
-	err := str.Delete(t.Context(), "id-1", filepath.Join(t.TempDir(), "x.json"), &delete.Delete{}, storage.WithPreHook[*delete.Delete](nil))
+	err := str.Delete(t.Context(), "id-1", filepath.Join(t.TempDir(), "x.json"), &deleteparams.Delete{}, storage.WithPreHook[*deleteparams.Delete](nil))
 	require.Error(t, err)
 }
 
 func TestFile_Delete_PreHookError(t *testing.T) {
 	str := newTestStorage(t)
 
-	err := str.Delete(t.Context(), "id-1", filepath.Join(t.TempDir(), "x.json"), &delete.Delete{},
-		storage.WithPreHook(func(_ context.Context, _ storage.IStorage, _, _ string, _ any, _ *delete.Delete) error {
+	err := str.Delete(t.Context(), "id-1", filepath.Join(t.TempDir(), "x.json"), &deleteparams.Delete{},
+		storage.WithPreHook(func(_ context.Context, _ storage.IStorage, _, _ string, _ any, _ *deleteparams.Delete) error {
 			return errBranchPre
 		}))
 	require.ErrorIs(t, err, errBranchPre)
@@ -156,8 +156,8 @@ func TestFile_Delete_PostHookError(t *testing.T) {
 	target := filepath.Join(t.TempDir(), "x.json")
 	require.NoError(t, os.WriteFile(target, []byte(`{}`), 0o600))
 
-	err := str.Delete(t.Context(), "id-1", target, &delete.Delete{},
-		storage.WithPostHook(func(_ context.Context, _ storage.IStorage, _, _ string, _ any, _ *delete.Delete) error {
+	err := str.Delete(t.Context(), "id-1", target, &deleteparams.Delete{},
+		storage.WithPostHook(func(_ context.Context, _ storage.IStorage, _, _ string, _ any, _ *deleteparams.Delete) error {
 			return errBranchPost
 		}))
 	require.ErrorIs(t, err, errBranchPost)
@@ -166,7 +166,7 @@ func TestFile_Delete_PostHookError(t *testing.T) {
 func TestFile_Delete_TargetResolutionFailure(t *testing.T) {
 	str := newTestStorage(t)
 
-	err := str.Delete(t.Context(), "id-1", "", &delete.Delete{})
+	err := str.Delete(t.Context(), "id-1", "", &deleteparams.Delete{})
 	require.Error(t, err)
 }
 
@@ -181,8 +181,8 @@ func TestFile_Delete_MissingFileStillRunsPostHookAndCounter(t *testing.T) {
 
 	target := filepath.Join(t.TempDir(), "missing.json")
 
-	err := str.Delete(t.Context(), "id-1", target, &delete.Delete{},
-		storage.WithPostHook(func(_ context.Context, _ storage.IStorage, _, _ string, _ any, _ *delete.Delete) error {
+	err := str.Delete(t.Context(), "id-1", target, &deleteparams.Delete{},
+		storage.WithPostHook(func(_ context.Context, _ storage.IStorage, _, _ string, _ any, _ *deleteparams.Delete) error {
 			postHookCalled = true
 
 			return nil
@@ -202,7 +202,7 @@ func TestFile_Delete_NonEmptyDirectoryFails(t *testing.T) {
 	require.NoError(t, os.Mkdir(sub, 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(sub, "child.txt"), []byte("x"), 0o600))
 
-	err := str.Delete(t.Context(), "id-1", sub, &delete.Delete{})
+	err := str.Delete(t.Context(), "id-1", sub, &deleteparams.Delete{})
 	require.Error(t, err)
 }
 

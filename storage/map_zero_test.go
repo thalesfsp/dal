@@ -10,7 +10,7 @@ import (
 	"github.com/thalesfsp/customerror"
 	"github.com/thalesfsp/params/v2/count"
 	"github.com/thalesfsp/params/v2/create"
-	"github.com/thalesfsp/params/v2/delete"
+	deleteparams "github.com/thalesfsp/params/v2/delete"
 	"github.com/thalesfsp/params/v2/list"
 	"github.com/thalesfsp/params/v2/retrieve"
 	"github.com/thalesfsp/params/v2/update"
@@ -33,7 +33,7 @@ func newFullMock(name string, countResult int64) *Mock {
 		MockCreate: func(ctx context.Context, id, target string, v any, prm *create.Create, options ...Func[*create.Create]) (string, error) {
 			return id, nil
 		},
-		MockDelete: func(ctx context.Context, id, target string, prm *delete.Delete, options ...Func[*delete.Delete]) error {
+		MockDelete: func(ctx context.Context, id, target string, prm *deleteparams.Delete, options ...Func[*deleteparams.Delete]) error {
 			return nil
 		},
 		MockRetrieve: func(ctx context.Context, id, target string, v any, prm *retrieve.Retrieve, options ...Func[*retrieve.Retrieve]) error {
@@ -160,7 +160,7 @@ func TestMock_UnsetGettersReturnZeroValues(t *testing.T) {
 func TestDeleteFromMany_UnsetMockFailsGracefully(t *testing.T) {
 	m := Map{"broken": &Mock{}}
 
-	_, err := DeleteFromMany(t.Context(), m, "id", "t", &delete.Delete{})
+	_, err := DeleteFromMany(t.Context(), m, "id", "t", &deleteparams.Delete{})
 	assert.Error(t, err)
 }
 

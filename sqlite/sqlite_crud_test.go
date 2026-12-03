@@ -14,7 +14,7 @@ import (
 	"github.com/thalesfsp/dal/v3/storage"
 	"github.com/thalesfsp/params/v2/count"
 	"github.com/thalesfsp/params/v2/create"
-	"github.com/thalesfsp/params/v2/delete"
+	deleteparams "github.com/thalesfsp/params/v2/delete"
 	"github.com/thalesfsp/params/v2/list"
 	"github.com/thalesfsp/params/v2/retrieve"
 	"github.com/thalesfsp/params/v2/update"
@@ -214,7 +214,7 @@ func TestSQLite_CRUDRoundTrip(t *testing.T) {
 	assert.Equal(t, doc.ID, id)
 
 	defer func() {
-		assert.NoError(t, str.Delete(ctx, doc.ID, shared.TableName, &delete.Delete{}))
+		assert.NoError(t, str.Delete(ctx, doc.ID, shared.TableName, &deleteparams.Delete{}))
 	}()
 
 	var got shared.TestDataWithIDS

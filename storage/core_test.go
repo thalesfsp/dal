@@ -9,7 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"github.com/thalesfsp/params/v2/count"
 	"github.com/thalesfsp/params/v2/create"
-	"github.com/thalesfsp/params/v2/delete"
+	deleteparams "github.com/thalesfsp/params/v2/delete"
 	"github.com/thalesfsp/params/v2/list"
 	"github.com/thalesfsp/params/v2/retrieve"
 	"github.com/thalesfsp/params/v2/update"
@@ -155,7 +155,7 @@ func failingMock(name string) *Mock {
 		MockCreate: func(ctx context.Context, id, target string, v any, prm *create.Create, options ...Func[*create.Create]) (string, error) {
 			return "", assert.AnError
 		},
-		MockDelete: func(ctx context.Context, id, target string, prm *delete.Delete, options ...Func[*delete.Delete]) error {
+		MockDelete: func(ctx context.Context, id, target string, prm *deleteparams.Delete, options ...Func[*deleteparams.Delete]) error {
 			return assert.AnError
 		},
 		MockRetrieve: func(ctx context.Context, id, target string, v any, prm *retrieve.Retrieve, options ...Func[*retrieve.Retrieve]) error {
@@ -182,7 +182,7 @@ func TestFanOut_ErrorPaths(t *testing.T) {
 	_, err = CreateIntoMany(ctx, m, "id", "tgt", &zeroTestData{}, &create.Create{})
 	assert.Error(t, err)
 
-	_, err = DeleteFromMany(ctx, m, "id", "tgt", &delete.Delete{})
+	_, err = DeleteFromMany(ctx, m, "id", "tgt", &deleteparams.Delete{})
 	assert.Error(t, err)
 
 	_, err = ListFromMany[zeroTestData](ctx, m, "tgt", &list.List{})
@@ -199,7 +199,7 @@ func TestFanOut_ErrorPaths(t *testing.T) {
 	_, err = CreateMany(ctx, bad, "tgt", &create.Create{}, map[string]zeroTestData{"k": {}})
 	assert.Error(t, err)
 
-	_, err = DeleteMany(ctx, bad, "tgt", &delete.Delete{}, "id-1")
+	_, err = DeleteMany(ctx, bad, "tgt", &deleteparams.Delete{}, "id-1")
 	assert.Error(t, err)
 
 	_, err = RetrieveMany[zeroTestData](ctx, bad, "tgt", &retrieve.Retrieve{}, "id-1")
@@ -218,7 +218,7 @@ func TestFanOut_ManyAgainstOne_HappyPath(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, ids, 2)
 
-	deleted, err := DeleteMany(ctx, ok, "tgt", &delete.Delete{}, "id-1", "id-2")
+	deleted, err := DeleteMany(ctx, ok, "tgt", &deleteparams.Delete{}, "id-1", "id-2")
 	require.NoError(t, err)
 	assert.Equal(t, []bool{true, true}, deleted)
 
@@ -252,7 +252,7 @@ func TestGenericWrappers_ErrorBranches(t *testing.T) {
 	assert.Error(t, err)
 
 	assert.Error(t, Update(ctx, bad, "id", "tgt", &zeroTestData{}, &update.Update{}))
-	assert.Error(t, Delete(ctx, bad, "id", "tgt", &delete.Delete{}))
+	assert.Error(t, Delete(ctx, bad, "id", "tgt", &deleteparams.Delete{}))
 }
 
 //////

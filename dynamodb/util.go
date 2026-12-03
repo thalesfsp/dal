@@ -61,8 +61,7 @@ func IsNotFoundError(err error) bool {
 		return false
 	}
 
-	var notFound *types.ResourceNotFoundException
-	if errors.As(err, &notFound) {
+	if _, ok := errors.AsType[*types.ResourceNotFoundException](err); ok {
 		return true
 	}
 

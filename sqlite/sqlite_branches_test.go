@@ -14,7 +14,7 @@ import (
 	"github.com/thalesfsp/params/v2/count"
 	"github.com/thalesfsp/params/v2/create"
 	"github.com/thalesfsp/params/v2/customsort"
-	"github.com/thalesfsp/params/v2/delete"
+	deleteparams "github.com/thalesfsp/params/v2/delete"
 	"github.com/thalesfsp/params/v2/list"
 	"github.com/thalesfsp/params/v2/retrieve"
 	"github.com/thalesfsp/params/v2/update"
@@ -362,7 +362,7 @@ func TestSQLite_Delete_Branches(t *testing.T) {
 		str, ctx := newIsolatedStorage(t)
 		before := str.GetCounterDeletedFailed().Value()
 
-		err := str.Delete(ctx, "", shared.TableName, &delete.Delete{})
+		err := str.Delete(ctx, "", shared.TableName, &deleteparams.Delete{})
 		require.Error(t, err)
 		assert.Equal(t, before+1, str.GetCounterDeletedFailed().Value())
 	})
@@ -371,7 +371,7 @@ func TestSQLite_Delete_Branches(t *testing.T) {
 		str, ctx := newIsolatedStorageWithTable(t)
 		before := str.GetCounterDeletedFailed().Value()
 
-		err := str.Delete(ctx, "some-id", shared.TableName, &delete.Delete{}, storage.WithPreHook[*delete.Delete](nil))
+		err := str.Delete(ctx, "some-id", shared.TableName, &deleteparams.Delete{}, storage.WithPreHook[*deleteparams.Delete](nil))
 		require.Error(t, err)
 		assert.ErrorIs(t, err, storage.ErrRequiredPreHook)
 		assert.Equal(t, before+1, str.GetCounterDeletedFailed().Value())
@@ -381,7 +381,7 @@ func TestSQLite_Delete_Branches(t *testing.T) {
 		str, ctx := newIsolatedStorage(t)
 		before := str.GetCounterDeletedFailed().Value()
 
-		err := str.Delete(ctx, "some-id", "", &delete.Delete{})
+		err := str.Delete(ctx, "some-id", "", &deleteparams.Delete{})
 		require.Error(t, err)
 		assert.Equal(t, before+1, str.GetCounterDeletedFailed().Value())
 	})
@@ -391,8 +391,8 @@ func TestSQLite_Delete_Branches(t *testing.T) {
 		before := str.GetCounterDeletedFailed().Value()
 		boom := errors.New("pre-hook boom")
 
-		err := str.Delete(ctx, "some-id", shared.TableName, &delete.Delete{}, storage.WithPreHook[*delete.Delete](
-			func(context.Context, storage.IStorage, string, string, any, *delete.Delete) error { return boom },
+		err := str.Delete(ctx, "some-id", shared.TableName, &deleteparams.Delete{}, storage.WithPreHook[*deleteparams.Delete](
+			func(context.Context, storage.IStorage, string, string, any, *deleteparams.Delete) error { return boom },
 		))
 		require.Error(t, err)
 		assert.ErrorIs(t, err, boom)
@@ -406,12 +406,12 @@ func TestSQLite_Delete_Branches(t *testing.T) {
 
 		var preCalled, postCalled bool
 
-		err := str.Delete(ctx, "del-1", shared.TableName, &delete.Delete{},
-			storage.WithPreHook[*delete.Delete](func(context.Context, storage.IStorage, string, string, any, *delete.Delete) error {
+		err := str.Delete(ctx, "del-1", shared.TableName, &deleteparams.Delete{},
+			storage.WithPreHook[*deleteparams.Delete](func(context.Context, storage.IStorage, string, string, any, *deleteparams.Delete) error {
 				preCalled = true
 				return nil
 			}),
-			storage.WithPostHook[*delete.Delete](func(context.Context, storage.IStorage, string, string, any, *delete.Delete) error {
+			storage.WithPostHook[*deleteparams.Delete](func(context.Context, storage.IStorage, string, string, any, *deleteparams.Delete) error {
 				postCalled = true
 				return nil
 			}),
@@ -428,8 +428,8 @@ func TestSQLite_Delete_Branches(t *testing.T) {
 		before := str.GetCounterDeletedFailed().Value()
 		boom := errors.New("post-hook boom")
 
-		err := str.Delete(ctx, "del-2", shared.TableName, &delete.Delete{}, storage.WithPostHook[*delete.Delete](
-			func(context.Context, storage.IStorage, string, string, any, *delete.Delete) error { return boom },
+		err := str.Delete(ctx, "del-2", shared.TableName, &deleteparams.Delete{}, storage.WithPostHook[*deleteparams.Delete](
+			func(context.Context, storage.IStorage, string, string, any, *deleteparams.Delete) error { return boom },
 		))
 		require.Error(t, err)
 		assert.ErrorIs(t, err, boom)
@@ -440,7 +440,7 @@ func TestSQLite_Delete_Branches(t *testing.T) {
 		str, ctx := newIsolatedStorage(t)
 		before := str.GetCounterDeletedFailed().Value()
 
-		err := str.Delete(ctx, "some-id", "no_such_table_xyz", &delete.Delete{})
+		err := str.Delete(ctx, "some-id", "no_such_table_xyz", &deleteparams.Delete{})
 		require.Error(t, err)
 		assert.Equal(t, before+1, str.GetCounterDeletedFailed().Value())
 	})

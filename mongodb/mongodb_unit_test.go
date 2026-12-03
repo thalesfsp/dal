@@ -21,7 +21,7 @@ import (
 	"github.com/thalesfsp/params/v2/count"
 	"github.com/thalesfsp/params/v2/create"
 	"github.com/thalesfsp/params/v2/customsort"
-	"github.com/thalesfsp/params/v2/delete"
+	deleteparams "github.com/thalesfsp/params/v2/delete"
 	"github.com/thalesfsp/params/v2/list"
 	"github.com/thalesfsp/params/v2/retrieve"
 	"github.com/thalesfsp/params/v2/update"
@@ -922,7 +922,7 @@ func TestDeleteOffline(t *testing.T) {
 
 		// The nil result is dictated by storage.HookFunc's signature.
 		//nolint:unparam
-		hook := func(context.Context, storage.IStorage, string, string, any, *delete.Delete) error {
+		hook := func(context.Context, storage.IStorage, string, string, any, *deleteparams.Delete) error {
 			hookCalls++
 
 			return nil
@@ -930,8 +930,8 @@ func TestDeleteOffline(t *testing.T) {
 
 		requireCounterIncremented(t, st.GetCounterDeleted(), func() {
 			require.NoError(t, st.Delete(t.Context(), "id-1", testColl, nil,
-				storage.WithPreHook[*delete.Delete](hook),
-				storage.WithPostHook[*delete.Delete](hook),
+				storage.WithPreHook[*deleteparams.Delete](hook),
+				storage.WithPostHook[*deleteparams.Delete](hook),
 			))
 		})
 
@@ -946,7 +946,7 @@ func TestDeleteOffline(t *testing.T) {
 		dep.addResponses(mockCreateSuccessResponse(bson.E{Key: "n", Value: 0}))
 
 		requireCounterIncremented(t, st.GetCounterDeleted(), func() {
-			require.NoError(t, st.Delete(t.Context(), "id-1", testColl, &delete.Delete{}))
+			require.NoError(t, st.Delete(t.Context(), "id-1", testColl, &deleteparams.Delete{}))
 		})
 	})
 
@@ -960,7 +960,7 @@ func TestDeleteOffline(t *testing.T) {
 		}))
 
 		requireCounterIncremented(t, st.GetCounterDeletedFailed(), func() {
-			err := st.Delete(t.Context(), "id-1", testColl, &delete.Delete{})
+			err := st.Delete(t.Context(), "id-1", testColl, &deleteparams.Delete{})
 
 			require.Error(t, err)
 			assert.Contains(t, err.Error(), "delete failed")
@@ -971,7 +971,7 @@ func TestDeleteOffline(t *testing.T) {
 		st, _ := newMockedStorage(t)
 
 		requireCounterIncremented(t, st.GetCounterDeletedFailed(), func() {
-			require.Error(t, st.Delete(t.Context(), "", testColl, &delete.Delete{}))
+			require.Error(t, st.Delete(t.Context(), "", testColl, &deleteparams.Delete{}))
 		})
 	})
 
@@ -980,14 +980,14 @@ func TestDeleteOffline(t *testing.T) {
 
 		st.Target = ""
 
-		require.Error(t, st.Delete(t.Context(), "id-1", "", &delete.Delete{}))
+		require.Error(t, st.Delete(t.Context(), "id-1", "", &deleteparams.Delete{}))
 	})
 
 	t.Run("failing option", func(t *testing.T) {
 		st, _ := newMockedStorage(t)
 
 		err := st.Delete(t.Context(), "id-1", testColl, nil,
-			func(*storage.Options[*delete.Delete]) error { return errBoom },
+			func(*storage.Options[*deleteparams.Delete]) error { return errBoom },
 		)
 
 		require.ErrorIs(t, err, errBoom)

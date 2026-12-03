@@ -30,7 +30,7 @@ import (
 	"github.com/thalesfsp/dal/v3/storage"
 	"github.com/thalesfsp/params/v2/count"
 	"github.com/thalesfsp/params/v2/create"
-	"github.com/thalesfsp/params/v2/delete"
+	deleteparams "github.com/thalesfsp/params/v2/delete"
 	"github.com/thalesfsp/params/v2/list"
 	"github.com/thalesfsp/params/v2/retrieve"
 	"github.com/thalesfsp/params/v2/update"
@@ -667,18 +667,18 @@ func TestDelete(t *testing.T) {
 
 	// Option application failure.
 	require.Error(t, str.Delete(ctx, shared.DocumentID, shared.TableName, nil,
-		storage.WithPreHook[*delete.Delete](nil)))
+		storage.WithPreHook[*deleteparams.Delete](nil)))
 
 	// Pre-hook failure.
 	err := str.Delete(ctx, shared.DocumentID, shared.TableName, nil,
-		storage.WithPreHook[*delete.Delete](func(context.Context, storage.IStorage, string, string, any, *delete.Delete) error {
+		storage.WithPreHook[*deleteparams.Delete](func(context.Context, storage.IStorage, string, string, any, *deleteparams.Delete) error {
 			return errBoom
 		}))
 	require.ErrorIs(t, err, errBoom)
 
 	// Post-hook failure.
 	err = str.Delete(ctx, shared.DocumentID, shared.TableName, nil,
-		storage.WithPostHook[*delete.Delete](func(context.Context, storage.IStorage, string, string, any, *delete.Delete) error {
+		storage.WithPostHook[*deleteparams.Delete](func(context.Context, storage.IStorage, string, string, any, *deleteparams.Delete) error {
 			return errBoom
 		}))
 	require.ErrorIs(t, err, errBoom)
@@ -690,10 +690,10 @@ func TestDelete(t *testing.T) {
 	assert.Greater(t, str.GetCounterDeletedFailed().Value(), failedBefore)
 
 	// Happy path.
-	require.NoError(t, str.Delete(ctx, shared.DocumentID, shared.TableName, &delete.Delete{}))
+	require.NoError(t, str.Delete(ctx, shared.DocumentID, shared.TableName, &deleteparams.Delete{}))
 
 	// Deleting a missing row is, as coded, still a success (no row count check).
-	require.NoError(t, str.Delete(ctx, shared.DocumentID, shared.TableName, &delete.Delete{}))
+	require.NoError(t, str.Delete(ctx, shared.DocumentID, shared.TableName, &deleteparams.Delete{}))
 
 	docCount, err := str.Count(ctx, shared.TableName, nil)
 	require.NoError(t, err)

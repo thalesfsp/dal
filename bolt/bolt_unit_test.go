@@ -18,7 +18,7 @@ import (
 	"github.com/thalesfsp/params/v2/count"
 	"github.com/thalesfsp/params/v2/create"
 	"github.com/thalesfsp/params/v2/customsort"
-	"github.com/thalesfsp/params/v2/delete"
+	deleteparams "github.com/thalesfsp/params/v2/delete"
 	"github.com/thalesfsp/params/v2/list"
 	"github.com/thalesfsp/params/v2/retrieve"
 	"github.com/thalesfsp/params/v2/update"
@@ -274,7 +274,7 @@ func TestBolt_CRUDRoundTrip(t *testing.T) {
 	require.Len(t, lst.Items, 1)
 	assert.Equal(t, updated, lst.Items[0])
 
-	require.NoError(t, str.Delete(ctx, "doc-1", "docs", &delete.Delete{}))
+	require.NoError(t, str.Delete(ctx, "doc-1", "docs", &deleteparams.Delete{}))
 
 	err = str.Retrieve(ctx, "doc-1", "docs", &got, &retrieve.Retrieve{})
 	assert.Error(t, err, "retrieving a deleted document must fail")
@@ -317,7 +317,7 @@ func TestBolt_EmptyIDRejection(t *testing.T) {
 	err = str.Update(ctx, "", "docs", shared.TestData, &update.Update{})
 	assert.Error(t, err, "empty id must be rejected on Update")
 
-	err = str.Delete(ctx, "", "docs", &delete.Delete{})
+	err = str.Delete(ctx, "", "docs", &deleteparams.Delete{})
 	assert.Error(t, err, "empty id must be rejected on Delete")
 }
 
@@ -346,7 +346,7 @@ func TestBolt_TargetResolutionFailure(t *testing.T) {
 	_, err := str.Count(ctx, "", &count.Count{Search: "*"})
 	assert.Error(t, err)
 
-	err = str.Delete(ctx, "id-1", "", &delete.Delete{})
+	err = str.Delete(ctx, "id-1", "", &deleteparams.Delete{})
 	assert.Error(t, err)
 
 	err = str.Retrieve(ctx, "id-1", "", &shared.TestDataS{}, &retrieve.Retrieve{})
@@ -381,7 +381,7 @@ func TestBolt_MissingBucketErrors(t *testing.T) {
 
 	// Delete against a bucket that was never created is an idempotent
 	// success, consistent with the other adapters' Delete semantics.
-	err = str.Delete(ctx, "id-1", "does-not-exist", &delete.Delete{})
+	err = str.Delete(ctx, "id-1", "does-not-exist", &deleteparams.Delete{})
 	assert.NoError(t, err)
 }
 
@@ -863,7 +863,7 @@ func TestBolt_ConcurrentCRUD(t *testing.T) {
 			_, err = str.Count(ctx, "docs", &count.Count{Search: "conc-*"})
 			assert.NoError(t, err)
 
-			assert.NoError(t, str.Delete(ctx, id, "docs", &delete.Delete{}))
+			assert.NoError(t, str.Delete(ctx, id, "docs", &deleteparams.Delete{}))
 		}(i)
 	}
 
