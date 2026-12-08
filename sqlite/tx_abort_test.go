@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/mattn/go-sqlite3"
@@ -189,33 +190,69 @@ func TestSQLiteWithTx_MultiStatementCommitIsCaught(t *testing.T) {
 	assert.Equal(t, 1, countRows(t, s, "items"))
 }
 
-// Two goroutines in fn: one ends the transaction while the other keeps
-// inserting. No insert may slip in between the end and the dead flag.
-func TestSQLiteWithTx_AbortIsRaceFree(t *testing.T) {
-	for range 20 {
+// Two goroutines in fn, released together by a barrier: one ends the
+// transaction while the other keeps inserting. Whatever the interleaving,
+// nothing persists and WithTx reports the abort; every insert either ran
+// inside the transaction (and was rolled back with it) or was refused with
+// ErrTxAborted. An insert that slipped in between the end and the dead flag
+// would autocommit and be vetoed by the commit hook, failing with another
+// error, which the test counts. Run under -race (make test), this also
+// exercises the Tx and hook state from two goroutines.
+//
+// The Tx mutex is what closes that window, and the barrier makes the test
+// reach it: with the mutex removed, an insert gets in and this fails (seen in
+// every one of five -count runs). Hitting it stays probabilistic; the commit
+// hook keeps the data safe if it ever opens.
+func TestSQLiteWithTx_ConcurrentInsertsAroundAbortNeverPersist(t *testing.T) {
+	var refusedTotal int32
+
+	for range 50 {
 		s := newSeededTxStore(t)
+
+		var refused, others atomic.Int32
 
 		err := s.WithTx(t.Context(), nil, func(ctx context.Context, tx storage.Tx) error {
 			var wg sync.WaitGroup
 
+			start := make(chan struct{})
+
 			wg.Go(func() {
-				for i := range 200 {
-					_, _ = tx.ExecContext(ctx, insertItem, fmt.Sprintf("b%d", i), "b", 1)
+				<-start
+
+				for i := range 100 {
+					_, err := tx.ExecContext(ctx, insertItem, fmt.Sprintf("b%d", i), "b", 1)
+
+					switch {
+					case errors.Is(err, storage.ErrTxAborted):
+						refused.Add(1)
+					case err != nil:
+						others.Add(1)
+					}
 				}
 			})
 
 			wg.Go(func() {
+				<-start
+
 				_, _ = tx.ExecContext(ctx, "INSERT OR ROLLBACK INTO items (id, name, qty) VALUES ('dup', 'x', 1)")
 			})
 
+			close(start)
 			wg.Wait()
 
 			return nil
 		})
 
 		require.ErrorIs(t, err, storage.ErrTxAborted)
-		require.Equal(t, 1, countRows(t, s, "items"), "no insert may autocommit after the transaction ended")
+		require.Equal(t, 1, countRows(t, s, "items"), "no insert may persist after the transaction ended")
+		require.Zero(t, others.Load(), "an insert fails only by being refused after the end")
+
+		refusedTotal += refused.Load()
 	}
+
+	// The barrier makes the two goroutines overlap: across the runs, inserts
+	// were refused after the end, not all finished before it started.
+	require.Positive(t, refusedTotal, "the goroutines never overlapped")
 }
 
 // Finding 1a: a pooled connection already inside a transaction makes BEGIN
