@@ -129,6 +129,13 @@ func (e *ConstraintError) Unwrap() error {
 // sentinels), serialization failures and deadlocks match
 // ErrSerializationFailure and ErrDeadlock where the adapter reports them, and
 // any other driver error is returned unchanged.
+//
+// A Tx runs one statement at a time; its methods are safe to call from
+// several goroutines, which then take turns. They are not re-entrant: never
+// call a Tx method from code that runs inside another call on the same Tx,
+// such as a sql.Scanner's Scan running while GetContext or SelectContext fills
+// dest. That call waits for the one it is inside, which never finishes: a
+// deadlock.
 type Tx interface {
 	// ExecContext executes a statement that returns no rows.
 	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
