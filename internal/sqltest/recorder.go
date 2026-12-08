@@ -14,7 +14,8 @@ import (
 	"github.com/mattn/go-sqlite3"
 )
 
-// errNoContext is returned when the wrapped statement lacks a context method.
+// errNoContext is returned when the wrapped connection or statement lacks a
+// context method.
 var errNoContext = errors.New("sqltest: wrapped statement does not support contexts")
 
 // Statement is one statement the driver received: its SQL text and the bound
@@ -105,7 +106,12 @@ func (c *conn) PrepareContext(ctx context.Context, query string) (driver.Stmt, e
 		run = c.d.Rewrite(query)
 	}
 
-	st, err := c.real.(driver.ConnPrepareContext).PrepareContext(ctx, run)
+	preparer, ok := c.real.(driver.ConnPrepareContext)
+	if !ok {
+		return nil, errNoContext
+	}
+
+	st, err := preparer.PrepareContext(ctx, run)
 	if err != nil {
 		return nil, err
 	}
@@ -120,7 +126,12 @@ func (c *conn) Begin() (driver.Tx, error) {
 }
 
 func (c *conn) BeginTx(ctx context.Context, opts driver.TxOptions) (driver.Tx, error) {
-	return c.real.(driver.ConnBeginTx).BeginTx(ctx, opts)
+	beginner, ok := c.real.(driver.ConnBeginTx)
+	if !ok {
+		return nil, errNoContext
+	}
+
+	return beginner.BeginTx(ctx, opts)
 }
 
 type stmt struct {
