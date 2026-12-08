@@ -4,6 +4,7 @@ package sqlite
 
 import (
 	"path/filepath"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -12,6 +13,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/thalesfsp/dal/v3/internal/sqltest"
+	"github.com/thalesfsp/dal/v3/storage"
 	"github.com/thalesfsp/params/v2/create"
 	"github.com/thalesfsp/params/v2/retrieve"
 	"github.com/thalesfsp/params/v2/update"
@@ -103,6 +105,52 @@ func TestSQLite_DialectAllowsWindowFunctions(t *testing.T) {
 	var n int
 	require.NoError(t, str.Client.GetContext(ctx, &n, `SELECT MAX(n) FROM dst`))
 	assert.Equal(t, 2, n)
+}
+
+// BulkCreate binds every value as a `?` parameter under the default dialect:
+// one multi-row INSERT with double-quoted identifiers, hostile values only in
+// its arguments, and both rows round-trip unchanged.
+func TestSQLite_BulkCreateBindsParameters(t *testing.T) {
+	str, rec := newRecordingStorage(t,
+		"CREATE TABLE "+boundTable+" (id TEXT PRIMARY KEY, name TEXT NOT NULL, version TEXT NOT NULL)")
+
+	ctx := t.Context()
+	second := sqltest.EvilID + "-2"
+	items := []storage.BulkItem{
+		{ID: sqltest.EvilID, Value: sqltest.Row{ID: sqltest.EvilID, Name: sqltest.EvilName, Version: sqltest.EvilVersion}},
+		{ID: second, Value: sqltest.Row{ID: second, Name: sqltest.EvilName, Version: "1"}},
+	}
+
+	rec.Reset()
+
+	result, err := str.BulkCreate(ctx, boundTable, items, nil)
+	require.NoError(t, err)
+	assert.Equal(t, []int{0, 1}, result.Succeeded)
+	assert.Empty(t, result.Failures)
+
+	var inserts []sqltest.Statement
+
+	for _, st := range rec.Statements() {
+		if strings.HasPrefix(st.Query, "INSERT") {
+			inserts = append(inserts, st)
+		}
+	}
+
+	require.Len(t, inserts, 1, "one multi-row INSERT")
+
+	ins := inserts[0]
+	assert.True(t, strings.HasPrefix(ins.Query, `INSERT INTO "bound" ("id", "name", "version") VALUES (?, ?, ?), (?, ?, ?)`),
+		"got %q", ins.Query)
+	assert.NotContains(t, ins.Query, "O'Brien")
+	assert.NotContains(t, ins.Query, "DROP TABLE")
+	assert.Equal(t, []any{
+		sqltest.EvilID, sqltest.EvilName, sqltest.EvilVersion,
+		second, sqltest.EvilName, "1",
+	}, ins.Args)
+
+	var got sqltest.Row
+	require.NoError(t, str.Retrieve(ctx, sqltest.EvilID, boundTable, &got, &retrieve.Retrieve{}))
+	assert.Equal(t, sqltest.Row{ID: sqltest.EvilID, Name: sqltest.EvilName, Version: sqltest.EvilVersion}, got)
 }
 
 type typedRow struct {
