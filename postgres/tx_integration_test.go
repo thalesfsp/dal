@@ -140,12 +140,15 @@ func TestPostgresWithTx_Integration(t *testing.T) {
 	t.Run("deferred foreign key fails at commit", func(t *testing.T) {
 		p, table := newPostgresTxIntegration(t)
 
-		err := p.WithTx(t.Context(), nil, func(ctx context.Context, tx storage.Tx) error {
-			_, err := tx.ExecContext(ctx, "INSERT INTO "+table+"_child (id, parent_id) VALUES ($1, $2)", "c", "missing")
+		var insideErr error
 
-			return err
+		err := p.WithTx(t.Context(), nil, func(ctx context.Context, tx storage.Tx) error {
+			_, insideErr = tx.ExecContext(ctx, "INSERT INTO "+table+"_child (id, parent_id) VALUES ($1, $2)", "c", "missing")
+
+			return insideErr
 		})
 
+		require.NoError(t, insideErr, "a deferred FK is only checked at COMMIT, so the INSERT itself succeeds")
 		require.ErrorIs(t, err, storage.ErrForeignKeyViolation)
 
 		var ce *storage.ConstraintError
