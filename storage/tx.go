@@ -45,6 +45,30 @@ var (
 	ErrDeadlock = errors.New("deadlock detected")
 )
 
+// ErrTxControlStatement is returned by a Tx method, without sending anything,
+// when the statement's first keyword (after whitespace and SQL comments) ends
+// or starts a transaction: BEGIN, START, COMMIT, END, ABORT, ROLLBACK (but
+// not ROLLBACK TO a savepoint), or PREPARE TRANSACTION. WithTx owns the
+// transaction's boundaries; use SAVEPOINT, RELEASE, and ROLLBACK TO inside fn.
+var ErrTxControlStatement = errors.New("transaction control statement is not allowed inside WithTx")
+
+// ErrTxAborted means the database ended the transaction before fn returned,
+// for example a SQLite `INSERT OR ROLLBACK` conflict or a trigger calling
+// `RAISE(ROLLBACK, ...)`. Every later Tx call returns it without sending
+// anything, and WithTx returns it (joined with fn's own error, if any): it
+// never reports success for such a transaction. It also matches
+// sql.ErrTxDone in errors.Is.
+var ErrTxAborted error = txAbortedError{}
+
+// txAbortedError is ErrTxAborted's type; it matches sql.ErrTxDone in errors.Is.
+type txAbortedError struct{}
+
+// Error implements the error interface.
+func (txAbortedError) Error() string { return "transaction was ended by the database inside WithTx" }
+
+// Is reports whether target is sql.ErrTxDone.
+func (txAbortedError) Is(target error) bool { return target == sql.ErrTxDone }
+
 // ErrNoRows is returned by Tx.GetContext when the query matches no row.
 // Both errors.Is(err, ErrNoRows) and errors.Is(err, sql.ErrNoRows) hold, so
 // code written against database/sql keeps working. A raw sql.ErrNoRows is not
@@ -142,6 +166,12 @@ type TxOptions struct {
 //   - fn returns an error: the transaction rolls back and that error is
 //     returned intact (joined with the rollback error if rollback also fails).
 //   - fn panics: the transaction rolls back and the panic continues.
+//   - the database ended the transaction inside fn (where the adapter can
+//     tell, see ErrTxAborted): ErrTxAborted is returned, joined with fn's
+//     error, and nothing is committed.
+//
+// fn must not start or end the transaction itself: Tx refuses transaction
+// control statements with ErrTxControlStatement.
 //
 // Nested transactions are not supported: inside fn, use tx, never the
 // adapter's own methods (Create, Update, ...), which run outside the unit and

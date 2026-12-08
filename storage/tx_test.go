@@ -107,3 +107,11 @@ func TestRetryableSentinels_AreDistinct(t *testing.T) {
 	assert.NotErrorIs(t, storage.ErrSerializationFailure, storage.ErrDeadlock)
 	assert.NotErrorIs(t, storage.ErrDeadlock, storage.ErrUniqueViolation)
 }
+
+func TestErrTxAborted_MatchesSQLErrTxDone(t *testing.T) {
+	err := fmt.Errorf("wrapped: %w", storage.ErrTxAborted)
+	require.ErrorIs(t, err, storage.ErrTxAborted)
+	require.ErrorIs(t, err, sql.ErrTxDone)
+	assert.NotErrorIs(t, storage.ErrTxAborted, storage.ErrTxControlStatement)
+	assert.NotEmpty(t, storage.ErrTxAborted.Error())
+}

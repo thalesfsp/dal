@@ -63,6 +63,13 @@ func mapError(err error) error {
 // (40P01) storage.ErrDeadlock, in a statement or at COMMIT; retry the whole
 // transaction on either. tx.GetContext returns storage.ErrNoRows when no row
 // matches. The *pq.Error stays reachable with errors.As.
+//
+// A tx statement whose first keyword is transaction control (BEGIN, START,
+// COMMIT, END, ABORT, ROLLBACK but not ROLLBACK TO, PREPARE TRANSACTION) is
+// refused with storage.ErrTxControlStatement before it is sent. Only the first
+// statement is inspected: a multi-statement string without args goes over
+// pq's simple protocol as is, so it must never contain transaction control;
+// nothing here can detect a COMMIT hidden after the first statement.
 func (p *Postgres) WithTx(
 	ctx context.Context,
 	opts *storage.TxOptions,

@@ -538,3 +538,64 @@ func TestPostgresWithTx_GetContextNoRows(t *testing.T) {
 	require.ErrorIs(t, err, sql.ErrNoRows)
 	assert.Equal(t, 1, s.rollbacks, "the caller's error rolls the unit back")
 }
+
+// A COMMIT sent through tx would end the unit early, so a later panic or
+// error could no longer undo the work. It is rejected before it is sent.
+func TestPostgresWithTx_RejectsTransactionControl(t *testing.T) {
+	for _, stmt := range []string{"COMMIT", "/* x */ commit;", "  Commit", "END", "ROLLBACK", "ABORT", "BEGIN", "START TRANSACTION"} {
+		t.Run(stmt, func(t *testing.T) {
+			p := newSQLiteTxStorage(t)
+
+			var ctlErr error
+
+			func() {
+				defer func() { assert.Equal(t, "boom", recover()) }()
+
+				_ = p.WithTx(t.Context(), nil, func(ctx context.Context, tx storage.Tx) error {
+					if err := insertTxItems("a")(ctx, tx); err != nil {
+						return err
+					}
+
+					_, ctlErr = tx.ExecContext(ctx, stmt)
+
+					panic("boom")
+				})
+			}()
+
+			require.ErrorIs(t, ctlErr, storage.ErrTxControlStatement)
+			assert.Equal(t, 0, txItemCount(t, p))
+		})
+	}
+
+	t.Run("the fake driver never sees it", func(t *testing.T) {
+		s := &fakeState{}
+		p := newFakePostgres(t, s)
+
+		err := p.WithTx(t.Context(), nil, func(ctx context.Context, tx storage.Tx) error {
+			_, err := tx.ExecContext(ctx, "-- done\nCOMMIT")
+
+			return err
+		})
+
+		require.ErrorIs(t, err, storage.ErrTxControlStatement)
+		assert.Empty(t, s.execs)
+		assert.Equal(t, 0, s.commits)
+		assert.Equal(t, 1, s.rollbacks)
+	})
+
+	t.Run("savepoints are allowed", func(t *testing.T) {
+		s := &fakeState{}
+		p := newFakePostgres(t, s)
+
+		require.NoError(t, p.WithTx(t.Context(), nil, func(ctx context.Context, tx storage.Tx) error {
+			for _, q := range []string{"SAVEPOINT s", "ROLLBACK TO SAVEPOINT s", "RELEASE SAVEPOINT s"} {
+				if _, err := tx.ExecContext(ctx, q); err != nil {
+					return err
+				}
+			}
+
+			return nil
+		}))
+		assert.Equal(t, []string{"SAVEPOINT s", "ROLLBACK TO SAVEPOINT s", "RELEASE SAVEPOINT s"}, s.execs)
+	})
+}

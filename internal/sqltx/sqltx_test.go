@@ -242,3 +242,125 @@ func TestMap_LeavesRetryableAndNoRowsAlone(t *testing.T) {
 
 	assert.Equal(t, storage.ErrNoRows, Map(storage.ErrNoRows, mapToUnique))
 }
+
+func TestTxControlKeyword(t *testing.T) {
+	rejected := []string{
+		"COMMIT",
+		"commit",
+		"  Commit",
+		"/* x */ commit;",
+		"-- note\nCOMMIT",
+		"/* a */ -- b\n /* c */ END",
+		"\t\nEND TRANSACTION",
+		";COMMIT",
+		"BEGIN",
+		"begin immediate",
+		"START TRANSACTION",
+		"ROLLBACK",
+		"rollback;",
+		"ROLLBACK TRANSACTION",
+		"ROLLBACK WORK",
+		"ROLLBACK AND CHAIN",
+		"ABORT",
+		"PREPARE TRANSACTION 'x'",
+		"prepare /* c */ transaction 'x'",
+		"COMMIT PREPARED 'x'",
+	}
+
+	for _, q := range rejected {
+		assert.NotEmpty(t, txControlKeyword(q), "must be rejected: %q", q)
+	}
+
+	allowed := []string{
+		"",
+		"   ",
+		"-- only a comment",
+		"/* unterminated",
+		"SELECT 1",
+		"INSERT INTO t (begin, commit) VALUES (1, 2)",
+		"UPDATE t SET x = 1 -- COMMIT",
+		"/* COMMIT */ SELECT 1",
+		"ROLLBACK TO s",
+		"ROLLBACK TO SAVEPOINT s",
+		"rollback transaction to savepoint s",
+		"ROLLBACK WORK TO s",
+		"ROLLBACK /* c */ TO s",
+		"SAVEPOINT s",
+		"RELEASE SAVEPOINT s",
+		"PREPARE stmt AS SELECT 1",
+		"COMMITTED",
+		"BEGINNING",
+		"ENDS",
+		"SET TRANSACTION ISOLATION LEVEL SERIALIZABLE",
+		"SELECT 1; COMMIT", // only the first statement is inspected
+	}
+
+	for _, q := range allowed {
+		assert.Empty(t, txControlKeyword(q), "must be allowed: %q", q)
+	}
+}
+
+func TestTx_RejectsTxControlWithoutSendingIt(t *testing.T) {
+	q := &fakeQuerier{}
+	tx := NewTx(q, identity)
+	ctx := t.Context()
+
+	_, err := tx.ExecContext(ctx, "/* x */ commit;")
+	require.ErrorIs(t, err, storage.ErrTxControlStatement)
+	require.ErrorIs(t, tx.GetContext(ctx, nil, "ROLLBACK"), storage.ErrTxControlStatement)
+	require.ErrorIs(t, tx.SelectContext(ctx, nil, "END"), storage.ErrTxControlStatement)
+	assert.Empty(t, q.calls, "a transaction control statement must never reach the driver")
+
+	_, err = tx.ExecContext(ctx, "ROLLBACK TO SAVEPOINT s")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"exec"}, q.calls)
+}
+
+func TestTx_AbortedByDatabase(t *testing.T) {
+	q := &fakeQuerier{}
+	inTx := true
+	tx := NewTx(q, identity, WithInTx(func() bool { return inTx }))
+	ctx := t.Context()
+
+	_, err := tx.ExecContext(ctx, "x")
+	require.NoError(t, err)
+
+	// The database ends the transaction during this statement.
+	q.err = errDriver
+	q.during = func() { inTx = false }
+	err = tx.GetContext(ctx, nil, "x")
+	require.ErrorIs(t, err, errDriver)
+
+	q.err, q.during = nil, nil
+
+	_, err = tx.ExecContext(ctx, "x")
+	require.ErrorIs(t, err, storage.ErrTxAborted)
+	require.ErrorIs(t, tx.GetContext(ctx, nil, "x"), storage.ErrTxAborted)
+	require.ErrorIs(t, tx.SelectContext(ctx, nil, "x"), storage.ErrTxAborted)
+	assert.Equal(t, []string{"exec", "get"}, q.calls, "nothing reaches the driver once the transaction is over")
+
+	r := &recorder{}
+	err = Run(ctx, tx, func(context.Context, storage.Tx) error { return nil }, r.commit, r.rollback, identity)
+	require.ErrorIs(t, err, storage.ErrTxAborted)
+	assert.Equal(t, 0, r.commits, "an aborted transaction is never committed")
+	assert.Equal(t, 1, r.rollbacks)
+
+	err = Run(ctx, tx, func(context.Context, storage.Tx) error { return errFn }, r.commit, r.rollback, identity)
+	require.ErrorIs(t, err, errFn)
+	require.ErrorIs(t, err, storage.ErrTxAborted)
+	assert.Equal(t, 0, r.commits)
+}
+
+// A statement that succeeds but leaves the connection outside a transaction
+// (e.g. "SELECT 1; COMMIT" run as one string) also ends the unit.
+func TestTx_AbortedAfterSuccessfulStatement(t *testing.T) {
+	inTx := true
+	q := &fakeQuerier{}
+	tx := NewTx(q, identity, WithInTx(func() bool { return inTx }))
+
+	inTx = false
+	require.NoError(t, tx.SelectContext(t.Context(), nil, "x"))
+
+	_, err := tx.ExecContext(t.Context(), "x")
+	require.ErrorIs(t, err, storage.ErrTxAborted)
+}

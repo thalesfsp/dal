@@ -6,6 +6,7 @@ import (
 	"errors"
 	"strings"
 
+	"github.com/jmoiron/sqlx"
 	"github.com/mattn/go-sqlite3"
 	"github.com/thalesfsp/dal/v3/storage"
 )
@@ -31,11 +32,37 @@ func mapError(err error) error {
 	}
 
 	kind, ok := constraintKinds[se.ExtendedCode]
+
+	// SQLite implements foreign key actions such as ON DELETE RESTRICT as
+	// triggers, so their violation reports SQLITE_CONSTRAINT_TRIGGER with the
+	// usual foreign key message.
+	if !ok && se.ExtendedCode == sqlite3.ErrConstraintTrigger &&
+		strings.Contains(se.Error(), "FOREIGN KEY constraint failed") {
+		kind, ok = storage.ErrForeignKeyViolation, true
+	}
+
 	if !ok {
 		return err
 	}
 
 	return &storage.ConstraintError{Kind: kind, Constraint: constraintName(se.Error()), Err: err}
+}
+
+// inTransaction reports whether conn is inside a transaction, that is, not in
+// SQLite's autocommit mode. When it cannot tell (the connection is closed), it
+// reports true, so callers roll back or discard rather than trust it.
+func inTransaction(conn *sqlx.Conn) bool {
+	in := true
+
+	_ = conn.Raw(func(dc any) error {
+		if c, ok := dc.(*sqlite3.SQLiteConn); ok {
+			in = !c.AutoCommit()
+		}
+
+		return nil
+	})
+
+	return in
 }
 
 // constraintName returns what SQLite names after "constraint failed: " in a

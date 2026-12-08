@@ -95,6 +95,17 @@ func releaseConn(conn *sqlx.Conn, dirty bool) {
 // storage.ErrNoRows when no row matches. SQLite has no deadlock or
 // serialization-failure error; contention surfaces as SQLITE_BUSY.
 //
+// A statement that makes SQLite end the transaction itself (an `INSERT OR
+// ROLLBACK` conflict, a trigger's `RAISE(ROLLBACK, ...)`, or a COMMIT hidden
+// in a multi-statement string) is detected right after it runs: every later
+// tx call returns storage.ErrTxAborted without running, and WithTx returns
+// storage.ErrTxAborted (joined with fn's error), never success. `RAISE(ABORT,
+// ...)` fails only its statement and leaves the transaction open. Transaction
+// control statements (BEGIN, COMMIT, END, ROLLBACK, ...) are refused with
+// storage.ErrTxControlStatement; SAVEPOINT, RELEASE, and ROLLBACK TO work.
+// A foreign key enforced by an action trigger (ON DELETE RESTRICT) is
+// storage.ErrForeignKeyViolation too.
+//
 // Inside fn, use tx only. Calling the adapter (Create, Update, ...) from fn
 // uses another connection, which waits on this transaction's write lock until
 // the busy timeout and then fails; with a one-connection pool it waits for a
@@ -108,11 +119,14 @@ func (p *SQLite) WithTx(
 		return sqltx.ErrNilFunc
 	}
 
-	if opts == nil {
-		opts = &storage.TxOptions{}
+	// Snapshot the options: fn may hold the same pointer and change it, which
+	// must not change how this transaction is cleaned up.
+	var o storage.TxOptions
+	if opts != nil {
+		o = *opts
 	}
 
-	begin, err := beginStatement(p.Config.DataSourceName, opts)
+	begin, err := beginStatement(p.Config.DataSourceName, &o)
 	if err != nil {
 		return err
 	}
@@ -130,7 +144,7 @@ func (p *SQLite) WithTx(
 	cleanupCtx := context.WithoutCancel(ctx)
 
 	resetQueryOnly := func() {
-		if !opts.ReadOnly {
+		if !o.ReadOnly {
 			return
 		}
 
@@ -139,7 +153,7 @@ func (p *SQLite) WithTx(
 		}
 	}
 
-	if opts.ReadOnly {
+	if o.ReadOnly {
 		if _, err := conn.ExecContext(ctx, "PRAGMA query_only = ON"); err != nil {
 			dirty = true
 
@@ -148,15 +162,26 @@ func (p *SQLite) WithTx(
 	}
 
 	if _, err := conn.ExecContext(ctx, begin); err != nil {
+		// The connection may have come from the pool already inside a
+		// transaction (BEGIN then fails): never hand it back like that.
+		if inTransaction(conn) {
+			dirty = true
+		}
+
 		resetQueryOnly()
 
 		return customerror.NewFailedToError("begin transaction", customerror.WithError(mapError(err)))
 	}
 
 	rollback := func() error {
-		_, err := conn.ExecContext(cleanupCtx, "ROLLBACK")
-		if err != nil {
-			dirty = true
+		var err error
+
+		// A statement in fn may already have ended the transaction (see
+		// sqltx.WithInTx); then there is nothing to roll back.
+		if inTransaction(conn) {
+			if _, err = conn.ExecContext(cleanupCtx, "ROLLBACK"); err != nil {
+				dirty = true
+			}
 		}
 
 		resetQueryOnly()
@@ -180,5 +205,7 @@ func (p *SQLite) WithTx(
 		return nil
 	}
 
-	return sqltx.Run(ctx, sqltx.NewTx(conn, mapError), fn, commit, rollback, mapError)
+	t := sqltx.NewTx(conn, mapError, sqltx.WithInTx(func() bool { return inTransaction(conn) }))
+
+	return sqltx.Run(ctx, t, fn, commit, rollback, mapError)
 }

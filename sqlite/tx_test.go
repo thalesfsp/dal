@@ -593,16 +593,22 @@ func TestSQLiteWithTx_ReadOnly(t *testing.T) {
 	assert.Equal(t, 0, queryOnly)
 }
 
-// When ROLLBACK fails the connection must be discarded, never pooled dirty.
-func TestSQLiteWithTx_DiscardsConnWhenRollbackFails(t *testing.T) {
+// A transaction ended behind WithTx's back (here a ROLLBACK smuggled in a
+// multi-statement string, which the keyword check does not inspect) is
+// reported, and WithTx does not try to roll back what is already over: the
+// connection is clean and stays pooled.
+func TestSQLiteWithTx_EndedBehindTheBackLeavesACleanConn(t *testing.T) {
 	s := newTxStore(t)
 	s.Client.SetMaxOpenConns(1)
 
 	require.Equal(t, 1, s.Client.Stats().OpenConnections)
 
 	err := s.WithTx(t.Context(), nil, func(ctx context.Context, tx storage.Tx) error {
-		// End the transaction behind WithTx's back, so its ROLLBACK fails.
-		if _, err := tx.ExecContext(ctx, "ROLLBACK"); err != nil {
+		if err := insertFn("a")(ctx, tx); err != nil {
+			return err
+		}
+
+		if _, err := tx.ExecContext(ctx, "SELECT 1; ROLLBACK"); err != nil {
 			return err
 		}
 
@@ -610,11 +616,12 @@ func TestSQLiteWithTx_DiscardsConnWhenRollbackFails(t *testing.T) {
 	})
 
 	require.ErrorIs(t, err, errTxTest)
-	require.ErrorContains(t, err, "no transaction is active")
-	assert.Equal(t, 0, s.Client.Stats().OpenConnections, "the failed connection must be closed, not pooled")
+	require.ErrorIs(t, err, storage.ErrTxAborted)
+	assert.NotContains(t, err.Error(), "no transaction is active", "WithTx must not roll back twice")
+	assert.Equal(t, 1, s.Client.Stats().OpenConnections, "a clean connection stays pooled")
+	assert.Equal(t, 0, countRows(t, s, "items"))
 
-	// The pool opens a fresh connection and keeps working.
-	require.NoError(t, s.WithTx(t.Context(), nil, insertFn("a")))
+	require.NoError(t, s.WithTx(t.Context(), nil, insertFn("b")))
 	assert.Equal(t, 1, countRows(t, s, "items"))
 }
 
@@ -953,8 +960,10 @@ func TestSQLiteWithTx_BeginFailsResetsQueryOnly(t *testing.T) {
 	require.NoError(t, s.Client.GetContext(t.Context(), &queryOnly, "PRAGMA query_only"))
 	assert.Equal(t, 0, queryOnly)
 
+	// The connection that was inside a transaction was discarded: the one in
+	// the pool now has nothing to roll back.
 	_, err = s.Client.ExecContext(t.Context(), "ROLLBACK")
-	require.NoError(t, err)
+	require.ErrorContains(t, err, "no transaction is active")
 }
 
 func TestMapError_NonSQLiteErrorPassesThrough(t *testing.T) {

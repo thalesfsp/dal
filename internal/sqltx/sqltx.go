@@ -6,6 +6,10 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
+	"strings"
+	"sync"
+	"sync/atomic"
 
 	"github.com/thalesfsp/dal/v3/storage"
 )
@@ -27,31 +31,85 @@ type Querier interface {
 // unchanged otherwise.
 type MapFunc func(err error) error
 
+// Option configures NewTx.
+type Option func(*tx)
+
+// WithInTx makes the Tx ask inTx, after every statement, whether the
+// connection is still inside the transaction. Once it is not (the database
+// ended the transaction, e.g. a SQLite `INSERT OR ROLLBACK` conflict), the Tx
+// is dead: every later call returns storage.ErrTxAborted without sending
+// anything, and Run never commits.
+func WithInTx(inTx func() bool) Option {
+	return func(t *tx) { t.inTx = inTx }
+}
+
 // tx implements storage.Tx. The handle is an unexported field, never embedded,
 // so the caller's function cannot type-assert Commit or Rollback out of it.
 type tx struct {
 	q      Querier
 	mapErr MapFunc
+	inTx   func() bool
+
+	// mu serialises each statement with its inTx check, so a statement from
+	// another goroutine in fn can never run between a statement that ended
+	// the transaction and the dead flag being set (it would autocommit).
+	mu   sync.Mutex
+	dead atomic.Bool
+}
+
+// do runs one statement: it refuses a done context, a transaction control
+// statement, and a dead Tx before sending anything, and marks the Tx dead
+// when the statement left the connection outside the transaction.
+func (t *tx) do(ctx context.Context, query string, stmt func() error) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+
+	if kw := txControlKeyword(query); kw != "" {
+		return fmt.Errorf("%w: %s", storage.ErrTxControlStatement, kw)
+	}
+
+	t.mu.Lock()
+	defer t.mu.Unlock()
+
+	if t.dead.Load() {
+		return storage.ErrTxAborted
+	}
+
+	err := stmt()
+
+	if t.inTx != nil && !t.inTx() {
+		t.dead.Store(true)
+	}
+
+	return err
+}
+
+// aborted reports whether the database ended the transaction.
+func (t *tx) aborted() bool {
+	return t.dead.Load()
 }
 
 // ExecContext implements storage.Tx.
 func (t *tx) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
-	if err := ctx.Err(); err != nil {
-		return nil, err
-	}
+	var res sql.Result
 
-	res, err := t.q.ExecContext(ctx, query, args...)
+	err := t.do(ctx, query, func() error {
+		var err error
+
+		res, err = t.q.ExecContext(ctx, query, args...)
+
+		return err
+	})
 
 	return res, Map(err, t.mapErr)
 }
 
 // GetContext implements storage.Tx.
 func (t *tx) GetContext(ctx context.Context, dest any, query string, args ...any) error {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-
-	err := t.q.GetContext(ctx, dest, query, args...)
+	err := t.do(ctx, query, func() error {
+		return t.q.GetContext(ctx, dest, query, args...)
+	})
 
 	// A context cancelled mid-query can close the result set early, which a
 	// driver may report as "no rows". That is a cancellation, not an absence.
@@ -66,11 +124,9 @@ func (t *tx) GetContext(ctx context.Context, dest any, query string, args ...any
 
 // SelectContext implements storage.Tx.
 func (t *tx) SelectContext(ctx context.Context, dest any, query string, args ...any) error {
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-
-	return Map(t.q.SelectContext(ctx, dest, query, args...), t.mapErr)
+	return Map(t.do(ctx, query, func() error {
+		return t.q.SelectContext(ctx, dest, query, args...)
+	}), t.mapErr)
 }
 
 // Rebind implements storage.Tx.
@@ -79,8 +135,99 @@ func (t *tx) Rebind(query string) string {
 }
 
 // NewTx wraps q as a storage.Tx whose errors go through mapErr.
-func NewTx(q Querier, mapErr MapFunc) storage.Tx {
-	return &tx{q: q, mapErr: mapErr}
+//
+// Every method rejects a statement whose first keyword (after whitespace,
+// semicolons, and SQL comments) starts or ends a transaction with
+// storage.ErrTxControlStatement, without sending it. Only that first keyword
+// is inspected: a multi-statement string such as "SELECT 1; COMMIT" passes.
+// See WithInTx for the check that catches it after the fact.
+func NewTx(q Querier, mapErr MapFunc, opts ...Option) storage.Tx {
+	t := &tx{q: q, mapErr: mapErr}
+
+	for _, o := range opts {
+		o(t)
+	}
+
+	return t
+}
+
+// txControlKeyword returns the transaction control keyword query starts with
+// (BEGIN, START, COMMIT, END, ABORT, ROLLBACK not followed by TO, or PREPARE
+// TRANSACTION), or "" when it starts with anything else.
+func txControlKeyword(query string) string {
+	words := leadingWords(query, 3)
+	if len(words) == 0 {
+		return ""
+	}
+
+	switch first := words[0]; first {
+	case "BEGIN", "START", "COMMIT", "END", "ABORT":
+		return first
+	case "ROLLBACK":
+		// ROLLBACK [TRANSACTION | WORK] TO [SAVEPOINT] name only undoes to a
+		// savepoint; the transaction stays open.
+		rest := words[1:]
+		if len(rest) > 0 && (rest[0] == "TRANSACTION" || rest[0] == "WORK") {
+			rest = rest[1:]
+		}
+
+		if len(rest) > 0 && rest[0] == "TO" {
+			return ""
+		}
+
+		return first
+	case "PREPARE":
+		if len(words) > 1 && words[1] == "TRANSACTION" {
+			return "PREPARE TRANSACTION"
+		}
+	}
+
+	return ""
+}
+
+// leadingWords returns up to n leading upper-cased keywords of query,
+// skipping whitespace, semicolons, `--` line comments, and `/* */` block
+// comments. It stops at the first character that is not part of a keyword.
+func leadingWords(query string, n int) []string {
+	var words []string
+
+	for i := 0; i < len(query) && len(words) < n; {
+		switch c := query[i]; {
+		case c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f' || c == ';':
+			i++
+		case strings.HasPrefix(query[i:], "--"):
+			end := strings.IndexByte(query[i:], '\n')
+			if end < 0 {
+				return words
+			}
+
+			i += end + 1
+		case strings.HasPrefix(query[i:], "/*"):
+			end := strings.Index(query[i+2:], "*/")
+			if end < 0 {
+				return words
+			}
+
+			i += end + 4
+		case isKeywordByte(c):
+			j := i
+			for j < len(query) && isKeywordByte(query[j]) {
+				j++
+			}
+
+			words = append(words, strings.ToUpper(query[i:j]))
+			i = j
+		default:
+			return words
+		}
+	}
+
+	return words
+}
+
+// isKeywordByte reports whether c can be part of an SQL keyword.
+func isKeywordByte(c byte) bool {
+	return c == '_' || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')
 }
 
 // Map types err: sql.ErrNoRows becomes storage.ErrNoRows, and anything else
@@ -113,6 +260,10 @@ func isTyped(err error) bool {
 // when fn returns an error or panics. A panic continues after rollback with
 // its original value and stack. Commit errors go through mapErr.
 //
+// A Tx whose transaction the database ended (see WithInTx) is never
+// committed: Run rolls back and returns storage.ErrTxAborted joined with fn's
+// error.
+//
 // A context that is done by the time fn returns rolls the unit back even if
 // fn returned nil: some drivers (go-sqlite3 on a pinned connection) would
 // otherwise still run COMMIT. Tx methods likewise refuse a done context.
@@ -136,6 +287,12 @@ func Run(
 
 	fnErr := fn(ctx, t)
 	finished = true
+
+	// The database already ended the transaction (see WithInTx): whatever fn
+	// did after that was refused, so the unit must never report success.
+	if a, ok := t.(interface{ aborted() bool }); ok && a.aborted() {
+		fnErr = errors.Join(fnErr, storage.ErrTxAborted)
+	}
 
 	if fnErr == nil {
 		fnErr = ctx.Err()
