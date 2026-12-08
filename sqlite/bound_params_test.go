@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/doug-martin/goqu/v9"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/thalesfsp/dal/v3/internal/sqltest"
@@ -55,9 +56,10 @@ func TestSQLite_CRUDBindsParameters(t *testing.T) {
 	sqltest.CheckBoundCRUD(t, str, boundTable, rec, "?")
 }
 
-// The adapter builds with goqu's sqlite3 dialect (backtick quoting), not the
-// default dialect goqu silently falls back to for an unregistered name.
-func TestSQLite_UsesGoquSQLite3Dialect(t *testing.T) {
+// The adapter keeps goqu's default dialect, as in v3.1.1: identifiers are
+// double-quoted and values are `?` parameters. goqu's sqlite3 dialect is not
+// registered, because it would switch quoting to backticks for every caller.
+func TestSQLite_QuotesIdentifiersWithDoubleQuotes(t *testing.T) {
 	str, rec := newRecordingStorage(t,
 		"CREATE TABLE "+boundTable+" (id TEXT PRIMARY KEY, name TEXT NOT NULL, version TEXT NOT NULL)")
 
@@ -68,8 +70,39 @@ func TestSQLite_UsesGoquSQLite3Dialect(t *testing.T) {
 
 	stmts := rec.Statements()
 	require.Len(t, stmts, 1)
-	assert.Equal(t, "SELECT * FROM `bound` WHERE (`id` = ?)", stmts[0].Query)
+	assert.Equal(t, `SELECT * FROM "bound" WHERE ("id" = ?)`, stmts[0].Query)
 	assert.Equal(t, []any{"missing"}, stmts[0].Args)
+}
+
+// goqu dialects are process-global, so registering goqu's sqlite3 dialect
+// from this package would change goqu.Dialect("sqlite3") for any caller in
+// the same binary. That dialect rejects window functions; the default one
+// does not. An insert-select with ROW_NUMBER() OVER () must keep building
+// and run on SQLite.
+func TestSQLite_DialectAllowsWindowFunctions(t *testing.T) {
+	str, _ := newRecordingStorage(t, "CREATE TABLE src (name TEXT NOT NULL)")
+
+	ctx := t.Context()
+
+	_, err := str.Client.ExecContext(ctx, "CREATE TABLE dst (n INTEGER NOT NULL, name TEXT NOT NULL)")
+	require.NoError(t, err)
+
+	_, err = str.Client.ExecContext(ctx, `INSERT INTO src (name) VALUES ('a'), ('b')`)
+	require.NoError(t, err)
+
+	// The SELECT carries no dialect of its own, so it is rendered with the
+	// INSERT's dialect: the one registered (or not) under Name.
+	sel := goqu.From("src").Select(goqu.ROW_NUMBER().Over(goqu.W()), goqu.C("name"))
+
+	query, args, err := goqu.Dialect(Name).Insert("dst").Cols("n", "name").FromQuery(sel).Prepared(true).ToSQL()
+	require.NoError(t, err)
+
+	_, err = str.Client.ExecContext(ctx, query, args...)
+	require.NoError(t, err)
+
+	var n int
+	require.NoError(t, str.Client.GetContext(ctx, &n, `SELECT MAX(n) FROM dst`))
+	assert.Equal(t, 2, n)
 }
 
 type typedRow struct {

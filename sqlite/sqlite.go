@@ -9,9 +9,6 @@ import (
 	"sync"
 
 	"github.com/doug-martin/goqu/v9"
-	// Register goqu's sqlite3 dialect, so statements use SQLite's quoting
-	// and `?` placeholders instead of goqu's default dialect.
-	_ "github.com/doug-martin/goqu/v9/dialect/sqlite3"
 	"github.com/eapache/go-resiliency/retrier"
 	"github.com/jmoiron/sqlx"
 	"github.com/lib/pq"
