@@ -324,6 +324,8 @@ func TestTxControlKeyword_ScannerEdges(t *testing.T) {
 		{"/* a /* b */ COMMIT", true, false}, // unterminated outer comment when nested
 		{"/*/ COMMIT */ SELECT 1", false, false},
 		{"/**/COMMIT", true, true},
+		{"\vCOMMIT", true, true}, // vertical tab is whitespace to postgres
+		{"\f\v \tROLLBACK", true, true},
 		{"\xef\xbbCOMMIT", false, false}, // not a BOM: stops at the first non-keyword byte
 	}
 

@@ -220,7 +220,7 @@ func leadingWords(query string, n int, nested bool) []string {
 
 	for i := 0; i < len(query) && len(words) < n; {
 		switch c := query[i]; {
-		case c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f' || c == ';':
+		case c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f' || c == '\v' || c == ';':
 			i++
 		case strings.HasPrefix(query[i:], utf8BOM):
 			i += len(utf8BOM)
