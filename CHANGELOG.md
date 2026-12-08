@@ -22,9 +22,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - `storage.Tx`: `ExecContext`, `GetContext`, `SelectContext` (all with bind
     parameters) and `Rebind`. It never exposes `Commit` or `Rollback`.
   - `storage.TxOptions{Isolation, ReadOnly}`; nil means the defaults. Postgres
-    passes both to the server (Serializable and `SELECT ... FOR UPDATE` work);
-    SQLite accepts only the default or Serializable level and enforces
-    `ReadOnly` with `PRAGMA query_only`.
+    passes both to the server (Serializable, read-only Repeatable Read, and
+    `SELECT ... FOR UPDATE` work); SQLite accepts the default, Repeatable Read
+    (satisfied by SQLite's always-serializable transactions), or Serializable
+    level and enforces `ReadOnly` with `PRAGMA query_only`.
   - `storage.ITransactioner`, implemented by `*sqlite.SQLite` and
     `*postgres.Postgres`. It is not part of `IStorage`; `storage.WithTx`
     returns `storage.ErrTxUnsupported` for any other adapter.
@@ -33,8 +34,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `*storage.ConstraintError{Kind, Constraint, Err}`, which matches its `Kind`
   with `errors.Is` and unwraps to the driver error (`*pq.Error`,
   `sqlite3.Error`). Returned inside `fn` and from COMMIT (deferred
-  constraints). Other errors, such as a postgres `40001` serialization
-  failure, pass through unchanged.
+  constraints). `Constraint` names the violated constraint, so two unique
+  keys can be told apart: postgres reports the constraint name (e.g.
+  `users_email_key`), SQLite what its message names (e.g. `users.email`;
+  empty for FOREIGN KEY).
+- **Typed retryable errors.** `storage.ErrSerializationFailure` (postgres
+  `40001`) and `storage.ErrDeadlock` (postgres `40P01`), wrapping the
+  `*pq.Error`, in statements and at COMMIT. SQLite reports neither;
+  contention there surfaces as `SQLITE_BUSY`.
+- **Typed no-rows.** `storage.ErrNoRows`, returned by `Tx.GetContext` when no
+  row matches; `errors.Is(err, sql.ErrNoRows)` also holds. A context cancelled
+  mid-query returns the context error, never `ErrNoRows`. `Retrieve`'s
+  not-found error is unchanged (an HTTP 404 `customerror`).
+
+### Fixed
+- **`postgres`, `sqlite`, `mysql`: `Retrieve`, `Create`, `Update`, and
+  `Delete` bind values as parameters.** They built goqu statements in
+  non-prepared mode, so ids and field values were written, escaped, into the
+  SQL text. They now send `$N` (postgres) or `?` (sqlite, mysql) placeholders
+  with the values as bind arguments. `List` and `Count` still run `Search` as
+  raw SQL by design: never build `Search` from untrusted input.
+- `sqlite`: statements are built with goqu's `sqlite3` dialect (backtick
+  quoting) instead of goqu's default dialect, which it fell back to because
+  the dialect was never registered.
 
 ### Changed
 - `sqlite`: a write transaction started by `WithTx` begins with

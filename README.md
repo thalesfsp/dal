@@ -107,7 +107,7 @@ Closing `bolt` is a correctness requirement. bbolt holds an exclusive lock on it
 
 `list.List` exposes `Sort`, `Limit`, `Offset`, and `Fields`. `list.New()` sets **`Limit` to 10 by default**. `bolt`, `file`, `memory`, `redis`, and `sftp` merge caller params over those defaults, then apply the merged values in the order sort, paginate, then project. A literal such as `&list.List{Sort: ...}` therefore inherits the default limit; a nil params pointer applies none of these four fields. `memory.List` has no defined order unless `Sort` is set because it ranges a `sync.Map`.
 
-`elasticsearch` and `mongodb` translate all four fields. `dynamodb` sends `Limit` and a `Fields` projection to `Scan`, skips `Offset` items client-side while consuming paginated results, and does not use `Sort`. The SQL adapters execute `Search` as the query and do not translate the four structured fields. `s3.List` does not apply them.
+`elasticsearch` and `mongodb` translate all four fields. `dynamodb` sends `Limit` and a `Fields` projection to `Scan`, skips `Offset` items client-side while consuming paginated results, and does not use `Sort`. The SQL adapters execute `Search` as the query, unparameterized, and do not translate the four structured fields: never build `Search` from untrusted input. (`Retrieve`, `Create`, `Update` and `Delete` bind every value as a parameter.) `s3.List` does not apply them.
 
 ## Bulk create
 
@@ -158,8 +158,10 @@ fmt.Println(errors.Is(err, storage.ErrUniqueViolation)) // true
 
 The same flow runs as `ExampleSQLite_WithTx` in `sqlite/example_tx_test.go`.
 
-- **Typed errors.** Constraint violations come back as `*storage.ConstraintError`, matching `storage.ErrUniqueViolation`, `ErrForeignKeyViolation`, `ErrCheckViolation` or `ErrNotNullViolation` with `errors.Is`; `errors.As` still reaches the driver error (`*pq.Error`, `sqlite3.Error`). A postgres serialization failure (`40001`) is returned unchanged: test it with `errors.As` on `*pq.Error`.
-- **Options.** `&storage.TxOptions{Isolation: sql.LevelSerializable, ReadOnly: true}`; nil means the defaults. Postgres passes both to the server. SQLite accepts only the default or Serializable level, and enforces `ReadOnly` with `PRAGMA query_only`.
+- **Typed errors.** Constraint violations come back as `*storage.ConstraintError`, matching `storage.ErrUniqueViolation`, `ErrForeignKeyViolation`, `ErrCheckViolation` or `ErrNotNullViolation` with `errors.Is`; `errors.As` still reaches the driver error (`*pq.Error`, `sqlite3.Error`). Its `Constraint` field tells two unique keys apart: the constraint name on postgres (`users_email_key`), what the error message names on SQLite (`users.email`).
+- **Retryable errors.** A postgres serialization failure (`40001`) matches `storage.ErrSerializationFailure` and a deadlock (`40P01`) `storage.ErrDeadlock`, in a statement or at COMMIT; retry the whole `WithTx`. `errors.As` still reaches the `*pq.Error`. SQLite has neither: contention there is `SQLITE_BUSY`.
+- **No rows.** `tx.GetContext` returns `storage.ErrNoRows` when nothing matches; `errors.Is(err, sql.ErrNoRows)` holds too. A cancelled context comes back as the context error, never as no-rows.
+- **Options.** `&storage.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true}`; nil means the defaults. Postgres passes both to the server. SQLite accepts the default, Repeatable Read (its transactions are always serializable, which satisfies it) or Serializable, rejects other levels, and enforces `ReadOnly` with `PRAGMA query_only`.
 - **SQLite locking.** A write transaction begins with `BEGIN IMMEDIATE`, so concurrent writers, in this process or another, queue on `_busy_timeout`; set `_txlock=deferred` in the DSN to opt out. DDL and `PRAGMA user_version` commit and roll back with the unit.
 - Other adapters do not implement `storage.ITransactioner`; `storage.WithTx` returns `storage.ErrTxUnsupported` for them.
 
