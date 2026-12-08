@@ -11,6 +11,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.2.0] - 2026-12-08
+### Added
+- **Transactions for the SQL adapters `sqlite` and `postgres`.** Group several
+  writes into one all-or-nothing unit with `storage.WithTx(ctx, s, opts, fn)`
+  or the adapter's own `WithTx`. `fn` returning nil commits; an error rolls
+  back and is returned intact (joined with the rollback error if that fails
+  too); a panic rolls back and continues with the same value. A context that
+  is done when `fn` returns rolls back too.
+  - `storage.Tx`: `ExecContext`, `GetContext`, `SelectContext` (all with bind
+    parameters) and `Rebind`. It never exposes `Commit` or `Rollback`.
+  - `storage.TxOptions{Isolation, ReadOnly}`; nil means the defaults. Postgres
+    passes both to the server (Serializable and `SELECT ... FOR UPDATE` work);
+    SQLite accepts only the default or Serializable level and enforces
+    `ReadOnly` with `PRAGMA query_only`.
+  - `storage.ITransactioner`, implemented by `*sqlite.SQLite` and
+    `*postgres.Postgres`. It is not part of `IStorage`; `storage.WithTx`
+    returns `storage.ErrTxUnsupported` for any other adapter.
+- **Typed constraint errors.** `storage.ErrUniqueViolation`,
+  `ErrForeignKeyViolation`, `ErrCheckViolation`, `ErrNotNullViolation`, and
+  `*storage.ConstraintError{Kind, Constraint, Err}`, which matches its `Kind`
+  with `errors.Is` and unwraps to the driver error (`*pq.Error`,
+  `sqlite3.Error`). Returned inside `fn` and from COMMIT (deferred
+  constraints). Other errors, such as a postgres `40001` serialization
+  failure, pass through unchanged.
+
+### Changed
+- `sqlite`: a write transaction started by `WithTx` begins with
+  `BEGIN IMMEDIATE` when the DSN sets no `_txlock`, so concurrent writers queue
+  on the busy timeout instead of failing with `SQLITE_BUSY` on a lock upgrade.
+  The DSN is not rewritten: `_txlock=deferred` (or `exclusive`) in the DSN
+  chooses the mode, and transactions opened directly on `GetClient()` behave as
+  before.
+
 ## [3.1.0] - 2026-11-20
 ### Changed
 - **Elastic APM is now opt-in.** Until now every adapter imported

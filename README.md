@@ -123,6 +123,46 @@ Its contract is explicit:
 
 Inspect the result before retrying so already-successful writes are not repeated.
 
+## Transactions
+
+`sqlite` and `postgres` run several statements as one all-or-nothing unit. `fn` returning nil commits; an error rolls back and comes back intact; a panic rolls back and re-panics. Inside `fn`, use `tx` (bind parameters only, never interpolated values), not the adapter's own methods: nested transactions are not supported, and on SQLite an adapter write from inside `fn` waits on the transaction's lock and fails.
+
+```go
+s, err := sqlite.New(ctx, "file:app.db?_busy_timeout=5000&_journal_mode=WAL&_foreign_keys=on")
+if err != nil {
+	return err
+}
+defer s.Close()
+
+if _, err := s.Client.ExecContext(ctx, "CREATE TABLE users (id TEXT PRIMARY KEY, name TEXT NOT NULL)"); err != nil {
+	return err
+}
+
+insert := func(ids ...string) func(ctx context.Context, tx storage.Tx) error {
+	return func(ctx context.Context, tx storage.Tx) error {
+		for _, id := range ids {
+			if _, err := tx.ExecContext(ctx, tx.Rebind("INSERT INTO users (id, name) VALUES (?, ?)"), id, "user "+id); err != nil {
+				return err // rolls the whole unit back
+			}
+		}
+
+		return nil // commits
+	}
+}
+
+err = storage.WithTx(ctx, s, nil, insert("a", "b")) // nil: both rows committed
+
+err = storage.WithTx(ctx, s, nil, insert("c", "a")) // "a" collides: "c" is rolled back too
+fmt.Println(errors.Is(err, storage.ErrUniqueViolation)) // true
+```
+
+The same flow runs as `ExampleSQLite_WithTx` in `sqlite/example_tx_test.go`.
+
+- **Typed errors.** Constraint violations come back as `*storage.ConstraintError`, matching `storage.ErrUniqueViolation`, `ErrForeignKeyViolation`, `ErrCheckViolation` or `ErrNotNullViolation` with `errors.Is`; `errors.As` still reaches the driver error (`*pq.Error`, `sqlite3.Error`). A postgres serialization failure (`40001`) is returned unchanged: test it with `errors.As` on `*pq.Error`.
+- **Options.** `&storage.TxOptions{Isolation: sql.LevelSerializable, ReadOnly: true}`; nil means the defaults. Postgres passes both to the server. SQLite accepts only the default or Serializable level, and enforces `ReadOnly` with `PRAGMA query_only`.
+- **SQLite locking.** A write transaction begins with `BEGIN IMMEDIATE`, so concurrent writers, in this process or another, queue on `_busy_timeout`; set `_txlock=deferred` in the DSN to opt out. DDL and `PRAGMA user_version` commit and roll back with the unit.
+- Other adapters do not implement `storage.ITransactioner`; `storage.WithTx` returns `storage.ErrTxUnsupported` for them.
+
 ## Tracing
 
 Every operation runs inside a span started on the installed `tracing.Tracer`, and every failure is reported to it. **By default that tracer does nothing**: `storage`, `tracing` and every adapter except `elasticsearch` import no Elastic code; the `elasticsearch` adapter imports its Elasticsearch client but not APM; and nothing is started at init. `internal/coreguard` fails the build if that regresses.
