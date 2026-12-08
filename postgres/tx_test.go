@@ -50,8 +50,32 @@ func TestMapError(t *testing.T) {
 		})
 	}
 
-	t.Run("serialization failure passes through unchanged", func(t *testing.T) {
-		pqErr := &pq.Error{Code: "40001"}
+	retryable := []struct {
+		code string
+		kind error
+	}{
+		{"40001", storage.ErrSerializationFailure},
+		{"40P01", storage.ErrDeadlock},
+	}
+
+	for _, tt := range retryable {
+		t.Run(tt.code+" is retryable, not a constraint", func(t *testing.T) {
+			pqErr := &pq.Error{Code: pqerror.Code(tt.code), Message: "retry me"}
+			err := mapError(pqErr)
+
+			require.ErrorIs(t, err, tt.kind)
+
+			var got *pq.Error
+			require.ErrorAs(t, err, &got, "driver error stays reachable")
+			assert.Same(t, pqErr, got)
+
+			var ce *storage.ConstraintError
+			assert.NotErrorAs(t, err, &ce)
+		})
+	}
+
+	t.Run("other pq codes pass through unchanged", func(t *testing.T) {
+		pqErr := &pq.Error{Code: pqerror.ReadOnlySQLTransaction}
 		assert.Same(t, pqErr, mapError(pqErr))
 	})
 
@@ -72,6 +96,8 @@ type fakeState struct {
 	rollbackErr error
 	opts        []driver.TxOptions
 	execs       []string
+	execErr     func(query string) error // nil: every exec succeeds
+	noRows      bool                     // queries return an empty result set
 	commits     int
 	rollbacks   int
 }
@@ -119,11 +145,20 @@ func (c *fakeConn) ExecContext(_ context.Context, query string, _ []driver.Named
 
 	c.s.execs = append(c.s.execs, query)
 
+	if c.s.execErr != nil {
+		if err := c.s.execErr(query); err != nil {
+			return nil, err
+		}
+	}
+
 	return driver.RowsAffected(1), nil
 }
 
 func (c *fakeConn) QueryContext(context.Context, string, []driver.NamedValue) (driver.Rows, error) {
-	return &fakeRows{}, nil
+	c.s.mu.Lock()
+	defer c.s.mu.Unlock()
+
+	return &fakeRows{done: c.s.noRows}, nil
 }
 
 // fakeRows yields a single row with a single column holding 1.
@@ -398,4 +433,108 @@ func TestPostgresWithTx_ThroughStorageWithTx(t *testing.T) {
 
 	require.NoError(t, storage.WithTx(t.Context(), p, nil, insertTxItems("a")))
 	assert.Equal(t, 1, txItemCount(t, p))
+}
+
+// GateBraid maps different unique constraints to different errors, so the
+// constraint name must survive the transaction plumbing.
+func TestPostgresWithTx_TwoUniqueKeysAreDistinguishable(t *testing.T) {
+	s := &fakeState{execErr: func(query string) error {
+		switch query {
+		case "INSERT email":
+			return &pq.Error{Code: pqerror.UniqueViolation, Constraint: "users_email_key"}
+		case "INSERT handle":
+			return &pq.Error{Code: pqerror.UniqueViolation, Constraint: "users_handle_key"}
+		default:
+			return nil
+		}
+	}}
+	p := newFakePostgres(t, s)
+
+	constraintOf := func(query string) string {
+		err := p.WithTx(t.Context(), nil, func(ctx context.Context, tx storage.Tx) error {
+			_, err := tx.ExecContext(ctx, query)
+
+			return err
+		})
+		require.ErrorIs(t, err, storage.ErrUniqueViolation)
+
+		var ce *storage.ConstraintError
+		require.ErrorAs(t, err, &ce)
+
+		var pqErr *pq.Error
+		require.ErrorAs(t, err, &pqErr)
+
+		return ce.Constraint
+	}
+
+	assert.Equal(t, "users_email_key", constraintOf("INSERT email"))
+	assert.Equal(t, "users_handle_key", constraintOf("INSERT handle"))
+	assert.Equal(t, 2, s.rollbacks)
+}
+
+func TestPostgresWithTx_ReadOnlyRepeatableReadReachesDriver(t *testing.T) {
+	s := &fakeState{}
+	p := newFakePostgres(t, s)
+
+	require.NoError(t, p.WithTx(t.Context(), &storage.TxOptions{ReadOnly: true, Isolation: sql.LevelRepeatableRead},
+		func(context.Context, storage.Tx) error { return nil }))
+
+	require.Len(t, s.opts, 1)
+	assert.Equal(t, driver.TxOptions{Isolation: driver.IsolationLevel(sql.LevelRepeatableRead), ReadOnly: true}, s.opts[0])
+}
+
+func TestPostgresWithTx_RetryableErrorsAreTyped(t *testing.T) {
+	for _, tt := range []struct {
+		code pqerror.Code
+		kind error
+	}{
+		{pqerror.TRSerializationFailure, storage.ErrSerializationFailure},
+		{pqerror.TRDeadlockDetected, storage.ErrDeadlock},
+	} {
+		t.Run(string(tt.code)+" in a statement", func(t *testing.T) {
+			pqErr := &pq.Error{Code: tt.code}
+			s := &fakeState{execErr: func(string) error { return pqErr }}
+
+			err := newFakePostgres(t, s).WithTx(t.Context(), nil, func(ctx context.Context, tx storage.Tx) error {
+				_, err := tx.ExecContext(ctx, "UPDATE t SET n = n + 1")
+
+				return err
+			})
+
+			require.ErrorIs(t, err, tt.kind)
+
+			var got *pq.Error
+			require.ErrorAs(t, err, &got)
+			assert.Same(t, pqErr, got)
+			assert.Equal(t, 0, s.commits)
+			assert.Equal(t, 1, s.rollbacks)
+		})
+
+		t.Run(string(tt.code)+" at commit", func(t *testing.T) {
+			pqErr := &pq.Error{Code: tt.code}
+			s := &fakeState{commitErr: pqErr}
+
+			err := newFakePostgres(t, s).WithTx(t.Context(), nil, func(context.Context, storage.Tx) error { return nil })
+
+			require.ErrorIs(t, err, tt.kind)
+
+			var got *pq.Error
+			require.ErrorAs(t, err, &got)
+			assert.Same(t, pqErr, got)
+		})
+	}
+}
+
+func TestPostgresWithTx_GetContextNoRows(t *testing.T) {
+	s := &fakeState{noRows: true}
+
+	var n int
+
+	err := newFakePostgres(t, s).WithTx(t.Context(), nil, func(ctx context.Context, tx storage.Tx) error {
+		return tx.GetContext(ctx, &n, "SELECT n FROM t WHERE id = $1", "missing")
+	})
+
+	require.ErrorIs(t, err, storage.ErrNoRows)
+	require.ErrorIs(t, err, sql.ErrNoRows)
+	assert.Equal(t, 1, s.rollbacks, "the caller's error rolls the unit back")
 }

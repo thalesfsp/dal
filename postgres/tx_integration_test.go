@@ -201,7 +201,7 @@ func TestPostgresWithTx_Integration(t *testing.T) {
 		assert.Equal(t, 1, pgCount(t, p, table))
 	})
 
-	t.Run("serialization failure passes through as 40001", func(t *testing.T) {
+	t.Run("serialization failure is typed and keeps 40001", func(t *testing.T) {
 		p, table := newPostgresTxIntegration(t)
 
 		serializable := &storage.TxOptions{Isolation: sql.LevelSerializable}
@@ -254,6 +254,9 @@ func TestPostgresWithTx_Integration(t *testing.T) {
 		wg.Wait()
 		require.NoError(t, aErr)
 
+		require.ErrorIs(t, bErr, storage.ErrSerializationFailure)
+		assert.NotErrorIs(t, bErr, storage.ErrDeadlock)
+
 		var pqErr *pq.Error
 		require.ErrorAs(t, bErr, &pqErr)
 		assert.Equal(t, pqerror.TRSerializationFailure, pqErr.Code)
@@ -261,5 +264,160 @@ func TestPostgresWithTx_Integration(t *testing.T) {
 		var ce *storage.ConstraintError
 		assert.NotErrorAs(t, bErr, &ce, "a serialization failure is not a constraint violation")
 		assert.Equal(t, 1, pgCount(t, p, table))
+	})
+
+	t.Run("read-only repeatable read", func(t *testing.T) {
+		p, table := newPostgresTxIntegration(t)
+
+		require.NoError(t, p.WithTx(t.Context(), nil, pgInsert(table, "a")))
+
+		opts := &storage.TxOptions{ReadOnly: true, Isolation: sql.LevelRepeatableRead}
+
+		err := p.WithTx(t.Context(), opts, func(ctx context.Context, tx storage.Tx) error {
+			var level, readOnly string
+			if err := tx.GetContext(ctx, &level, "SHOW transaction_isolation"); err != nil {
+				return err
+			}
+
+			if err := tx.GetContext(ctx, &readOnly, "SHOW transaction_read_only"); err != nil {
+				return err
+			}
+
+			assert.Equal(t, "repeatable read", level)
+			assert.Equal(t, "on", readOnly)
+
+			var name string
+			if err := tx.GetContext(ctx, &name, "SELECT name FROM "+table+" WHERE id = $1", "a"); err != nil {
+				return err
+			}
+
+			assert.Equal(t, "n-a", name)
+
+			return pgInsert(table, "b")(ctx, tx)
+		})
+
+		var pqErr *pq.Error
+		require.ErrorAs(t, err, &pqErr)
+		assert.Equal(t, pqerror.ReadOnlySQLTransaction, pqErr.Code)
+		assert.Equal(t, 1, pgCount(t, p, table))
+	})
+
+	t.Run("get with no match is ErrNoRows", func(t *testing.T) {
+		p, table := newPostgresTxIntegration(t)
+
+		err := p.WithTx(t.Context(), nil, func(ctx context.Context, tx storage.Tx) error {
+			var name string
+
+			return tx.GetContext(ctx, &name, "SELECT name FROM "+table+" WHERE id = $1", "missing")
+		})
+
+		require.ErrorIs(t, err, storage.ErrNoRows)
+		require.ErrorIs(t, err, sql.ErrNoRows)
+
+		syntaxErr := p.WithTx(t.Context(), nil, func(ctx context.Context, tx storage.Tx) error {
+			var name string
+
+			return tx.GetContext(ctx, &name, "SELEC name FROM "+table)
+		})
+
+		require.Error(t, syntaxErr)
+		assert.NotErrorIs(t, syntaxErr, storage.ErrNoRows)
+	})
+
+	t.Run("two unique keys are told apart by constraint name", func(t *testing.T) {
+		p, table := newPostgresTxIntegration(t)
+
+		_, err := p.Client.ExecContext(t.Context(), fmt.Sprintf(`
+			ALTER TABLE %[1]s ADD COLUMN email TEXT, ADD COLUMN handle TEXT;
+			ALTER TABLE %[1]s ADD CONSTRAINT %[1]s_email_key UNIQUE (email);
+			ALTER TABLE %[1]s ADD CONSTRAINT %[1]s_handle_key UNIQUE (handle)`, table))
+		require.NoError(t, err)
+
+		insert := func(id, email, handle string) error {
+			return p.WithTx(t.Context(), nil, func(ctx context.Context, tx storage.Tx) error {
+				_, err := tx.ExecContext(ctx,
+					"INSERT INTO "+table+" (id, name, email, handle) VALUES ($1, $2, $3, $4)", id, "n", email, handle)
+
+				return err
+			})
+		}
+
+		require.NoError(t, insert("1", "e1", "h1"))
+
+		var ce *storage.ConstraintError
+
+		require.ErrorAs(t, insert("2", "e1", "h2"), &ce)
+		assert.Equal(t, table+"_email_key", ce.Constraint)
+
+		require.ErrorAs(t, insert("3", "e3", "h1"), &ce)
+		assert.Equal(t, table+"_handle_key", ce.Constraint)
+	})
+
+	t.Run("deadlock is typed and keeps 40P01", func(t *testing.T) {
+		p, table := newPostgresTxIntegration(t)
+
+		require.NoError(t, p.WithTx(t.Context(), nil, pgInsert(table, "a", "b")))
+
+		update := func(ctx context.Context, tx storage.Tx, id string) error {
+			_, err := tx.ExecContext(ctx, "UPDATE "+table+" SET name = name || '+' WHERE id = $1", id)
+
+			return err
+		}
+
+		var (
+			aLocked, bLocked = make(chan struct{}), make(chan struct{})
+			wg               sync.WaitGroup
+			aErr             error
+		)
+
+		// A locks a then wants b; B locks b then wants a.
+		wg.Go(func() {
+			aErr = p.WithTx(t.Context(), nil, func(ctx context.Context, tx storage.Tx) error {
+				err := update(ctx, tx, "a")
+				close(aLocked)
+
+				if err != nil {
+					return err
+				}
+
+				<-bLocked
+
+				return update(ctx, tx, "b")
+			})
+		})
+
+		bErr := p.WithTx(t.Context(), nil, func(ctx context.Context, tx storage.Tx) error {
+			<-aLocked
+
+			err := update(ctx, tx, "b")
+			close(bLocked)
+
+			if err != nil {
+				return err
+			}
+
+			return update(ctx, tx, "a")
+		})
+
+		wg.Wait()
+
+		errs := []error{aErr, bErr}
+		deadlocks := 0
+
+		for _, err := range errs {
+			if err == nil {
+				continue
+			}
+
+			require.ErrorIs(t, err, storage.ErrDeadlock)
+
+			var pqErr *pq.Error
+			require.ErrorAs(t, err, &pqErr)
+			assert.Equal(t, pqerror.TRDeadlockDetected, pqErr.Code)
+
+			deadlocks++
+		}
+
+		assert.Equal(t, 1, deadlocks, "exactly one side is the deadlock victim")
 	})
 }

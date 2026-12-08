@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 
 	"github.com/lib/pq"
 	"github.com/lib/pq/pqerror"
@@ -23,30 +24,45 @@ var constraintKinds = map[pqerror.Code]error{
 	pqerror.NotNullViolation:    storage.ErrNotNullViolation,
 }
 
-// mapError turns a postgres constraint error into a *storage.ConstraintError
-// and returns any other error (e.g. 40001 serialization failure) unchanged.
+// retryableKinds maps postgres SQLSTATE codes to the retryable sentinels.
+var retryableKinds = map[pqerror.Code]error{
+	pqerror.TRSerializationFailure: storage.ErrSerializationFailure,
+	pqerror.TRDeadlockDetected:     storage.ErrDeadlock,
+}
+
+// mapError turns a postgres constraint error into a *storage.ConstraintError,
+// wraps a serialization failure (40001) or deadlock (40P01) with its storage
+// sentinel, and returns any other error unchanged. The *pq.Error stays
+// reachable with errors.As in every case.
 func mapError(err error) error {
 	var pqErr *pq.Error
 	if !errors.As(err, &pqErr) {
 		return err
 	}
 
-	kind, ok := constraintKinds[pqErr.Code]
-	if !ok {
-		return err
+	if kind, ok := constraintKinds[pqErr.Code]; ok {
+		return &storage.ConstraintError{Kind: kind, Constraint: pqErr.Constraint, Err: err}
 	}
 
-	return &storage.ConstraintError{Kind: kind, Constraint: pqErr.Constraint, Err: err}
+	if kind, ok := retryableKinds[pqErr.Code]; ok {
+		return fmt.Errorf("%w: %w", kind, err)
+	}
+
+	return err
 }
 
 // WithTx runs fn in one transaction. See storage.ITransactioner for the
 // commit, rollback, and panic semantics.
 //
 // opts.Isolation and opts.ReadOnly are passed to the server as given, so
-// `sql.LevelSerializable` and `SELECT ... FOR UPDATE` inside fn work as in
-// postgres. Constraint violations, including deferred ones that fail at
-// COMMIT, come back as *storage.ConstraintError; a serialization failure
-// (40001) is returned unchanged and reachable with errors.As as *pq.Error.
+// `sql.LevelSerializable`, read-only `sql.LevelRepeatableRead`, and
+// `SELECT ... FOR UPDATE` inside fn work as in postgres. Constraint
+// violations, including deferred ones that fail at COMMIT, come back as
+// *storage.ConstraintError carrying the constraint name. A serialization
+// failure (40001) matches storage.ErrSerializationFailure and a deadlock
+// (40P01) storage.ErrDeadlock, in a statement or at COMMIT; retry the whole
+// transaction on either. tx.GetContext returns storage.ErrNoRows when no row
+// matches. The *pq.Error stays reachable with errors.As.
 func (p *Postgres) WithTx(
 	ctx context.Context,
 	opts *storage.TxOptions,
