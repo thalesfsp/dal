@@ -224,7 +224,7 @@ func (m *MySQL) Delete(ctx context.Context, id, target string, prm *deleteparams
 		SuccessCounter: m.GetCounterDeleted(),
 		FailureCounter: m.GetCounterDeletedFailed(),
 	}, func(ctx context.Context, _ *deleteparams.Delete) (envelope.Result[envelope.Void], error) {
-		ds := goqu.Dialect(Name).Delete(trgt).Where(goqu.C("id").Eq(id))
+		ds := goqu.Dialect(Name).Delete(trgt).Where(goqu.C("id").Eq(id)).Prepared(true)
 
 		// Convert the query to SQL, and arguments.
 		selectSQL, args, err := ds.ToSQL()
@@ -273,7 +273,7 @@ func (m *MySQL) Retrieve(ctx context.Context, id, target string, v any, prm *ret
 		FailureCounter: m.GetCounterRetrievedFailed(),
 	}, func(ctx context.Context, _ *retrieve.Retrieve) (envelope.Result[envelope.Void], error) {
 		// Build the statement.
-		ds := goqu.Dialect(Name).From(trgt).Where(goqu.C("id").Eq(id))
+		ds := goqu.Dialect(Name).From(trgt).Where(goqu.C("id").Eq(id)).Prepared(true)
 
 		// Convert the query to SQL, and arguments.
 		selectSQL, args, err := ds.ToSQL()
@@ -387,7 +387,8 @@ func (m *MySQL) Create(ctx context.Context, id, target string, v any, prm *creat
 		// ExecContext and retrieve the LastInsertId.
 		ds := goqu.Dialect(Name).
 			Insert(trgt).
-			Rows(v)
+			Rows(v).
+			Prepared(true)
 
 		// Convert the query to SQL, and arguments.
 		insertSQL, args, err := ds.ToSQL()
@@ -451,7 +452,7 @@ func (m *MySQL) Update(ctx context.Context, id, target string, v any, prm *updat
 		FailureCounter: m.GetCounterUpdatedFailed(),
 	}, func(ctx context.Context, _ *update.Update) (envelope.Result[envelope.Void], error) {
 		// Build the statement.
-		ds := goqu.Dialect(Name).Update(trgt).Set(v).Where(goqu.C("id").Eq(id))
+		ds := goqu.Dialect(Name).Update(trgt).Set(v).Where(goqu.C("id").Eq(id)).Prepared(true)
 
 		// Convert the query to SQL, and arguments.
 		updateSQL, args, err := ds.ToSQL()

@@ -4,10 +4,9 @@ package postgres
 // CRUD, Count/List, helpers, and singleton) without a real Postgres server by
 // pointing the `driverName` seam at the embedded SQLite driver.
 //
-// Unlike the mysql suite, no rewriting/compat driver is required here: goqu's
-// postgres dialect interpolates literal values directly into the generated SQL
-// (ToSQL() runs in non-prepared mode, so args is always empty and there are no
-// `$N` placeholders to translate), and it double-quotes identifiers, which
+// Unlike the mysql suite, no rewriting/compat driver is required here: the
+// adapter builds prepared statements whose `$N` placeholders SQLite binds
+// positionally, and goqu's postgres dialect double-quotes identifiers, which
 // SQLite accepts verbatim. The one Postgres-only clause the adapter emits,
 // `RETURNING "id"` on INSERT, is also understood by the SQLite version vendored
 // by github.com/mattn/go-sqlite3 v1.14.47 (bundles SQLite >= 3.35), so it runs

@@ -215,7 +215,7 @@ func (p *Postgres) Delete(ctx context.Context, id, target string, prm *deletepar
 		SuccessCounter: p.GetCounterDeleted(),
 		FailureCounter: p.GetCounterDeletedFailed(),
 	}, func(ctx context.Context, _ *deleteparams.Delete) (envelope.Result[envelope.Void], error) {
-		ds := goqu.Dialect(Name).Delete(trgt).Where(goqu.C("id").Eq(id))
+		ds := goqu.Dialect(Name).Delete(trgt).Where(goqu.C("id").Eq(id)).Prepared(true)
 
 		// Convert the query to SQL, and arguments.
 		selectSQL, args, err := ds.ToSQL()
@@ -264,7 +264,7 @@ func (p *Postgres) Retrieve(ctx context.Context, id, target string, v any, prm *
 		FailureCounter: p.GetCounterRetrievedFailed(),
 	}, func(ctx context.Context, _ *retrieve.Retrieve) (envelope.Result[envelope.Void], error) {
 		// Build the statement.
-		ds := goqu.Dialect(Name).From(trgt).Where(goqu.C("id").Eq(id))
+		ds := goqu.Dialect(Name).From(trgt).Where(goqu.C("id").Eq(id)).Prepared(true)
 
 		// Convert the query to SQL, and arguments.
 		selectSQL, args, err := ds.ToSQL()
@@ -376,7 +376,8 @@ func (p *Postgres) Create(ctx context.Context, id, target string, v any, prm *cr
 		ds := goqu.Dialect(Name).
 			Insert(trgt).
 			Rows(v).
-			Returning("id")
+			Returning("id").
+			Prepared(true)
 
 		// Convert the query to SQL, and arguments.
 		insertSQL, args, err := ds.ToSQL()
@@ -425,7 +426,7 @@ func (p *Postgres) Update(ctx context.Context, id, target string, v any, prm *up
 		FailureCounter: p.GetCounterUpdatedFailed(),
 	}, func(ctx context.Context, _ *update.Update) (envelope.Result[envelope.Void], error) {
 		// Build the statement.
-		ds := goqu.Dialect(Name).Update(trgt).Set(v).Where(goqu.C("id").Eq(id))
+		ds := goqu.Dialect(Name).Update(trgt).Set(v).Where(goqu.C("id").Eq(id)).Prepared(true)
 
 		// Convert the query to SQL, and arguments.
 		updateSQL, args, err := ds.ToSQL()

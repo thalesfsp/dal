@@ -3,8 +3,9 @@ package mysql
 // Offline coverage tests. They exercise the full adapter surface (constructor,
 // CRUD, Count/List, helpers, and singleton) without a real MySQL server by
 // pointing the `driverName` seam at the embedded SQLite driver. goqu's mysql
-// dialect emits interpolated SQL with backtick-quoted identifiers, which SQLite
-// accepts verbatim, so every statement the adapter builds runs unmodified.
+// dialect emits prepared statements with `?` placeholders and backtick-quoted
+// identifiers, which SQLite accepts verbatim; only the multi-table DELETE form
+// needs the rewrite below.
 //
 // NOTE: These tests mutate the package-level `driverName` seam and therefore
 // must NOT use t.Parallel().

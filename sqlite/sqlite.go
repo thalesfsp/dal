@@ -9,6 +9,9 @@ import (
 	"sync"
 
 	"github.com/doug-martin/goqu/v9"
+	// Register goqu's sqlite3 dialect, so statements use SQLite's quoting
+	// and `?` placeholders instead of goqu's default dialect.
+	_ "github.com/doug-martin/goqu/v9/dialect/sqlite3"
 	"github.com/eapache/go-resiliency/retrier"
 	"github.com/jmoiron/sqlx"
 	"github.com/lib/pq"
@@ -215,7 +218,7 @@ func (p *SQLite) Delete(ctx context.Context, id, target string, prm *deleteparam
 		SuccessCounter: p.GetCounterDeleted(),
 		FailureCounter: p.GetCounterDeletedFailed(),
 	}, func(ctx context.Context, _ *deleteparams.Delete) (envelope.Result[envelope.Void], error) {
-		ds := goqu.Dialect(Name).Delete(trgt).Where(goqu.C("id").Eq(id))
+		ds := goqu.Dialect(Name).Delete(trgt).Where(goqu.C("id").Eq(id)).Prepared(true)
 
 		// Convert the query to SQL, and arguments.
 		selectSQL, args, err := ds.ToSQL()
@@ -264,7 +267,7 @@ func (p *SQLite) Retrieve(ctx context.Context, id, target string, v any, prm *re
 		FailureCounter: p.GetCounterRetrievedFailed(),
 	}, func(ctx context.Context, _ *retrieve.Retrieve) (envelope.Result[envelope.Void], error) {
 		// Build the statement.
-		ds := goqu.Dialect(Name).From(trgt).Where(goqu.C("id").Eq(id))
+		ds := goqu.Dialect(Name).From(trgt).Where(goqu.C("id").Eq(id)).Prepared(true)
 
 		// Convert the query to SQL, and arguments.
 		selectSQL, args, err := ds.ToSQL()
@@ -376,7 +379,8 @@ func (p *SQLite) Create(ctx context.Context, id, target string, v any, prm *crea
 		ds := goqu.Dialect(Name).
 			Insert(trgt).
 			Rows(v).
-			Returning("id")
+			Returning("id").
+			Prepared(true)
 
 		// Convert the query to SQL, and arguments.
 		insertSQL, args, err := ds.ToSQL()
@@ -425,7 +429,7 @@ func (p *SQLite) Update(ctx context.Context, id, target string, v any, prm *upda
 		FailureCounter: p.GetCounterUpdatedFailed(),
 	}, func(ctx context.Context, _ *update.Update) (envelope.Result[envelope.Void], error) {
 		// Build the statement.
-		ds := goqu.Dialect(Name).Update(trgt).Set(v).Where(goqu.C("id").Eq(id))
+		ds := goqu.Dialect(Name).Update(trgt).Set(v).Where(goqu.C("id").Eq(id)).Prepared(true)
 
 		// Convert the query to SQL, and arguments.
 		updateSQL, args, err := ds.ToSQL()
