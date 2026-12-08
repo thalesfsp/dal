@@ -34,6 +34,10 @@ type tx struct {
 
 // ExecContext implements storage.Tx.
 func (t *tx) ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+
 	res, err := t.q.ExecContext(ctx, query, args...)
 
 	return res, Map(err, t.mapErr)
@@ -41,11 +45,19 @@ func (t *tx) ExecContext(ctx context.Context, query string, args ...any) (sql.Re
 
 // GetContext implements storage.Tx.
 func (t *tx) GetContext(ctx context.Context, dest any, query string, args ...any) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+
 	return Map(t.q.GetContext(ctx, dest, query, args...), t.mapErr)
 }
 
 // SelectContext implements storage.Tx.
 func (t *tx) SelectContext(ctx context.Context, dest any, query string, args ...any) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+
 	return Map(t.q.SelectContext(ctx, dest, query, args...), t.mapErr)
 }
 
@@ -76,6 +88,10 @@ func Map(err error, mapErr MapFunc) error {
 // Run executes fn with t, then calls commit when fn returns nil, or rollback
 // when fn returns an error or panics. A panic continues after rollback with
 // its original value and stack. Commit errors go through mapErr.
+//
+// A context that is done by the time fn returns rolls the unit back even if
+// fn returned nil: some drivers (go-sqlite3 on a pinned connection) would
+// otherwise still run COMMIT. Tx methods likewise refuse a done context.
 func Run(
 	ctx context.Context,
 	t storage.Tx,
@@ -96,6 +112,10 @@ func Run(
 
 	fnErr := fn(ctx, t)
 	finished = true
+
+	if fnErr == nil {
+		fnErr = ctx.Err()
+	}
 
 	if fnErr != nil {
 		if rbErr := rollback(); rbErr != nil {

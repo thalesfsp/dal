@@ -156,3 +156,33 @@ func TestRun_RollsBackAndRepanicsWithSameValue(t *testing.T) {
 	assert.Equal(t, 0, r.commits)
 	assert.Equal(t, 1, r.rollbacks)
 }
+
+func TestTx_RefusesDoneContext(t *testing.T) {
+	q := &fakeQuerier{}
+	tx := NewTx(q, mapToUnique)
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+
+	_, err := tx.ExecContext(ctx, "x")
+	require.ErrorIs(t, err, context.Canceled)
+	require.ErrorIs(t, tx.GetContext(ctx, nil, "x"), context.Canceled)
+	require.ErrorIs(t, tx.SelectContext(ctx, nil, "x"), context.Canceled)
+	assert.Empty(t, q.calls, "no statement may reach the driver on a done context")
+}
+
+func TestRun_DoneContextRollsBackEvenWhenFnReturnsNil(t *testing.T) {
+	r := &recorder{}
+
+	ctx, cancel := context.WithCancel(t.Context())
+
+	err := Run(ctx, nil, func(context.Context, storage.Tx) error {
+		cancel()
+
+		return nil
+	}, r.commit, r.rollback, identity)
+
+	require.ErrorIs(t, err, context.Canceled)
+	assert.Equal(t, 0, r.commits)
+	assert.Equal(t, 1, r.rollbacks)
+}
