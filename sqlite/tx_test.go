@@ -902,3 +902,32 @@ func TestSQLiteWithTx_AdapterWriteInsideFnFails(t *testing.T) {
 		assert.Equal(t, 0, countRows(t, s, "items"))
 	})
 }
+
+// A connection that is already inside a transaction makes BEGIN fail; the
+// read-only flag set before it must still be reset.
+func TestSQLiteWithTx_BeginFailsResetsQueryOnly(t *testing.T) {
+	s := newTxStore(t)
+	s.Client.SetMaxOpenConns(1)
+
+	// Leave the only pooled connection inside an open transaction.
+	_, err := s.Client.ExecContext(t.Context(), "BEGIN")
+	require.NoError(t, err)
+
+	err = s.WithTx(t.Context(), &storage.TxOptions{ReadOnly: true}, func(context.Context, storage.Tx) error {
+		t.Fatal("fn must not run when BEGIN fails")
+
+		return nil
+	})
+	require.ErrorContains(t, err, "cannot start a transaction within a transaction")
+
+	var queryOnly int
+	require.NoError(t, s.Client.GetContext(t.Context(), &queryOnly, "PRAGMA query_only"))
+	assert.Equal(t, 0, queryOnly)
+
+	_, err = s.Client.ExecContext(t.Context(), "ROLLBACK")
+	require.NoError(t, err)
+}
+
+func TestMapError_NonSQLiteErrorPassesThrough(t *testing.T) {
+	assert.Same(t, errTxTest, mapError(errTxTest))
+}
