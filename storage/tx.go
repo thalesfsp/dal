@@ -137,7 +137,8 @@ func (e *ConstraintError) Unwrap() error {
 // call a Tx method from code that runs inside another call on the same Tx,
 // such as a sql.Scanner's Scan running while GetContext or SelectContext fills
 // dest. That call waits for the one it is inside, which never finishes: a
-// deadlock.
+// deadlock. A sql.Scanner must also not panic: database/sql then leaves the
+// rows locked, closing them blocks, and WithTx never gets to roll back.
 type Tx interface {
 	// ExecContext executes a statement that returns no rows.
 	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
