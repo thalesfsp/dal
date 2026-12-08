@@ -205,14 +205,16 @@ func TestSQLiteWithTx_RollbackOnPanicLeavesZeroRows(t *testing.T) {
 
 func TestSQLiteWithTx_TypedConstraintErrors(t *testing.T) {
 	tests := []struct {
-		name string
-		kind error
-		fn   func(ctx context.Context, tx storage.Tx) error
+		name       string
+		kind       error
+		constraint string // what SQLite names in its message; FK names nothing
+		fn         func(ctx context.Context, tx storage.Tx) error
 	}{
 		{
-			name: "duplicate primary key",
-			kind: storage.ErrUniqueViolation,
-			fn:   insertFn("dup", "dup"),
+			name:       "duplicate primary key",
+			kind:       storage.ErrUniqueViolation,
+			constraint: "items.id",
+			fn:         insertFn("dup", "dup"),
 		},
 		{
 			name: "foreign key",
@@ -224,8 +226,9 @@ func TestSQLiteWithTx_TypedConstraintErrors(t *testing.T) {
 			},
 		},
 		{
-			name: "check",
-			kind: storage.ErrCheckViolation,
+			name:       "check",
+			kind:       storage.ErrCheckViolation,
+			constraint: "qty >= 0",
 			fn: func(ctx context.Context, tx storage.Tx) error {
 				_, err := tx.ExecContext(ctx, insertItem, "neg", "n", -1)
 
@@ -233,8 +236,9 @@ func TestSQLiteWithTx_TypedConstraintErrors(t *testing.T) {
 			},
 		},
 		{
-			name: "not null",
-			kind: storage.ErrNotNullViolation,
+			name:       "not null",
+			kind:       storage.ErrNotNullViolation,
+			constraint: "items.name",
 			fn: func(ctx context.Context, tx storage.Tx) error {
 				_, err := tx.ExecContext(ctx, insertItem, "nul", nil, 1)
 
@@ -262,6 +266,7 @@ func TestSQLiteWithTx_TypedConstraintErrors(t *testing.T) {
 			var ce *storage.ConstraintError
 			require.ErrorAs(t, err, &ce)
 			assert.Equal(t, tt.kind, ce.Kind)
+			assert.Equal(t, tt.constraint, ce.Constraint)
 
 			var se sqlite3.Error
 			require.ErrorAs(t, err, &se, "driver error stays reachable")
@@ -721,6 +726,14 @@ func TestBeginStatement(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "BEGIN DEFERRED", got, "read-only never takes the write lock")
 
+	got, err = beginStatement("x.db", &storage.TxOptions{Isolation: sql.LevelRepeatableRead})
+	require.NoError(t, err, "serializable satisfies repeatable read")
+	assert.Equal(t, "BEGIN IMMEDIATE", got)
+
+	got, err = beginStatement("x.db", &storage.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true})
+	require.NoError(t, err)
+	assert.Equal(t, "BEGIN DEFERRED", got)
+
 	_, err = beginStatement("x.db", &storage.TxOptions{Isolation: sql.LevelReadCommitted})
 	require.ErrorIs(t, err, errUnsupportedIsolation)
 }
@@ -930,4 +943,115 @@ func TestSQLiteWithTx_BeginFailsResetsQueryOnly(t *testing.T) {
 
 func TestMapError_NonSQLiteErrorPassesThrough(t *testing.T) {
 	assert.Same(t, errTxTest, mapError(errTxTest))
+}
+
+// GateBraid maps different unique keys to different errors: the constraint
+// name must tell two unique indexes apart.
+func TestSQLiteWithTx_ConstraintNameTellsUniqueKeysApart(t *testing.T) {
+	s := newTxStore(t)
+
+	_, err := s.Client.ExecContext(t.Context(), `
+		CREATE TABLE users (id TEXT PRIMARY KEY, email TEXT NOT NULL, handle TEXT NOT NULL);
+		CREATE UNIQUE INDEX users_email ON users (email);
+		CREATE UNIQUE INDEX users_handle ON users (handle);`)
+	require.NoError(t, err)
+
+	insert := func(id, email, handle string) error {
+		return s.WithTx(t.Context(), nil, func(ctx context.Context, tx storage.Tx) error {
+			_, err := tx.ExecContext(ctx, "INSERT INTO users (id, email, handle) VALUES (?, ?, ?)", id, email, handle)
+
+			return err
+		})
+	}
+
+	require.NoError(t, insert("1", "e1", "h1"))
+
+	constraintOf := func(err error) string {
+		t.Helper()
+		require.ErrorIs(t, err, storage.ErrUniqueViolation)
+
+		var ce *storage.ConstraintError
+		require.ErrorAs(t, err, &ce)
+
+		return ce.Constraint
+	}
+
+	assert.Equal(t, "users.email", constraintOf(insert("2", "e1", "h2")))
+	assert.Equal(t, "users.handle", constraintOf(insert("3", "e3", "h1")))
+	assert.Equal(t, "users.id", constraintOf(insert("1", "e4", "h4")))
+	assert.Equal(t, 1, countRows(t, s, "users"))
+}
+
+func TestConstraintName(t *testing.T) {
+	tests := map[string]string{
+		"UNIQUE constraint failed: t.a":      "t.a",
+		"UNIQUE constraint failed: t.a, t.b": "t.a, t.b",
+		"CHECK constraint failed: positive":  "positive",
+		"FOREIGN KEY constraint failed":      "",
+		"database is locked":                 "",
+	}
+
+	for msg, want := range tests {
+		assert.Equal(t, want, constraintName(msg), msg)
+	}
+}
+
+// SQLite transactions are serializable, which satisfies a read-only
+// REPEATABLE READ request: reads work and writes fail.
+func TestSQLiteWithTx_ReadOnlyRepeatableRead(t *testing.T) {
+	s := newTxStore(t)
+	require.NoError(t, s.WithTx(t.Context(), nil, insertFn("seed")))
+
+	opts := &storage.TxOptions{ReadOnly: true, Isolation: sql.LevelRepeatableRead}
+
+	var name string
+	require.NoError(t, s.WithTx(t.Context(), opts, func(ctx context.Context, tx storage.Tx) error {
+		return tx.GetContext(ctx, &name, "SELECT name FROM items WHERE id = ?", "seed")
+	}))
+	assert.Equal(t, "name-seed", name)
+
+	err := s.WithTx(t.Context(), opts, insertFn("ro"))
+
+	var se sqlite3.Error
+	require.ErrorAs(t, err, &se)
+	assert.Equal(t, sqlite3.ErrReadonly, se.Code)
+	assert.Equal(t, 1, countRows(t, s, "items"))
+}
+
+func TestSQLiteWithTx_GetContextNoRows(t *testing.T) {
+	s := newTxStore(t)
+
+	var item txItem
+
+	err := s.WithTx(t.Context(), nil, func(ctx context.Context, tx storage.Tx) error {
+		return tx.GetContext(ctx, &item, "SELECT * FROM items WHERE id = ?", "missing")
+	})
+	require.ErrorIs(t, err, storage.ErrNoRows)
+	require.ErrorIs(t, err, sql.ErrNoRows)
+
+	t.Run("a syntax error is not ErrNoRows", func(t *testing.T) {
+		err := s.WithTx(t.Context(), nil, func(ctx context.Context, tx storage.Tx) error {
+			return tx.GetContext(ctx, &item, "SELEC * FROM items")
+		})
+		require.Error(t, err)
+		assert.NotErrorIs(t, err, storage.ErrNoRows)
+		assert.NotErrorIs(t, err, sql.ErrNoRows)
+	})
+
+	t.Run("a cancelled context is not ErrNoRows", func(t *testing.T) {
+		ctx, cancel := context.WithCancel(t.Context())
+
+		var getErr error
+
+		err := s.WithTx(ctx, nil, func(ctx context.Context, tx storage.Tx) error {
+			cancel()
+
+			getErr = tx.GetContext(ctx, &item, "SELECT * FROM items WHERE id = ?", "missing")
+
+			return getErr
+		})
+		require.ErrorIs(t, getErr, context.Canceled)
+		assert.NotErrorIs(t, getErr, storage.ErrNoRows)
+		require.ErrorIs(t, err, context.Canceled)
+	})
 }

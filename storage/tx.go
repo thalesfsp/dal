@@ -69,8 +69,10 @@ type ConstraintError struct {
 	// ErrCheckViolation, or ErrNotNullViolation.
 	Kind error
 
-	// Constraint is the violated constraint's name when the driver reports it
-	// (postgres does; sqlite does not, so it is empty there).
+	// Constraint names the violated constraint when the driver reports it:
+	// postgres gives the constraint name (e.g. "users_email_key"); sqlite
+	// gives what its message names (e.g. "users.email" for a UNIQUE index,
+	// empty for FOREIGN KEY). Use it to tell two unique keys apart.
 	Constraint string
 
 	// Err is the original driver error.
@@ -100,13 +102,15 @@ func (e *ConstraintError) Unwrap() error {
 // never interpolate values into the query.
 //
 // Constraint violations come back as *ConstraintError (see the Err*Violation
-// sentinels); any other driver error is returned unchanged.
+// sentinels), serialization failures and deadlocks match
+// ErrSerializationFailure and ErrDeadlock where the adapter reports them, and
+// any other driver error is returned unchanged.
 type Tx interface {
 	// ExecContext executes a statement that returns no rows.
 	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
 
-	// GetContext scans exactly one row into dest (sqlx semantics:
-	// sql.ErrNoRows when there is none).
+	// GetContext scans exactly one row into dest. When there is none it
+	// returns ErrNoRows, which also matches sql.ErrNoRows.
 	GetContext(ctx context.Context, dest any, query string, args ...any) error
 
 	// SelectContext scans every row into dest, which must be a pointer to a
@@ -121,6 +125,9 @@ type Tx interface {
 // TxOptions configures a transaction. A nil *TxOptions means the defaults.
 type TxOptions struct {
 	// Isolation is the isolation level. Zero means the driver default.
+	// postgres honours every level it supports; sqlite accepts the default,
+	// sql.LevelRepeatableRead, and sql.LevelSerializable (it is always
+	// serializable) and rejects the others.
 	Isolation sql.IsolationLevel
 
 	// ReadOnly makes the transaction read-only: writes inside it fail.

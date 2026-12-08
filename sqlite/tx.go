@@ -18,9 +18,11 @@ import (
 // Enforces ITransactioner interface implementation.
 var _ storage.ITransactioner = (*SQLite)(nil)
 
-// errUnsupportedIsolation is returned for an isolation level SQLite cannot
-// provide. SQLite transactions are always serializable.
-var errUnsupportedIsolation = errors.New("sqlite supports only the default or serializable isolation level")
+// errUnsupportedIsolation is returned for an isolation level SQLite does not
+// accept. SQLite transactions are always serializable.
+var errUnsupportedIsolation = errors.New(
+	"sqlite supports only the default, repeatable read, or serializable isolation level",
+)
 
 // txLockMode returns the lock mode WithTx begins a write transaction with:
 // the DSN's `_txlock` value when it sets one, otherwise "immediate". It parses
@@ -48,8 +50,12 @@ func txLockMode(dsn string) string {
 
 // beginStatement returns the BEGIN statement for opts on a DSN.
 func beginStatement(dsn string, opts *storage.TxOptions) (string, error) {
-	if opts.Isolation != sql.LevelDefault && opts.Isolation != sql.LevelSerializable {
-		return "", fmt.Errorf("%w: got %s", errUnsupportedIsolation, opts.Isolation)
+	// SQLite always runs serializable, which gives every guarantee REPEATABLE
+	// READ asks for, so that request is satisfied as is. Weaker levels are
+	// rejected: code asking for them usually relies on seeing other
+	// transactions' commits, which SQLite will not show.
+	if lvl := opts.Isolation; lvl != sql.LevelDefault && lvl != sql.LevelRepeatableRead && lvl != sql.LevelSerializable {
+		return "", fmt.Errorf("%w: got %s", errUnsupportedIsolation, lvl)
 	}
 
 	if opts.ReadOnly {
@@ -79,10 +85,15 @@ func releaseConn(conn *sqlx.Conn, dirty bool) {
 // concurrent writers queue on the busy timeout instead of failing to upgrade a
 // read lock; a DSN that sets `_txlock` (e.g. `_txlock=deferred`) chooses the
 // mode instead. ReadOnly starts `BEGIN DEFERRED` with `PRAGMA query_only = ON`,
-// reset before the connection goes back to the pool. Only the default and
-// serializable isolation levels are accepted. DDL and `PRAGMA user_version`
-// are transactional. Constraint names are not reported by SQLite, so
-// ConstraintError.Constraint is empty.
+// reset before the connection goes back to the pool. SQLite is always
+// serializable: the default, sql.LevelRepeatableRead (satisfied by
+// serializable), and sql.LevelSerializable are accepted, any other level is
+// an error. DDL and `PRAGMA user_version` are transactional.
+// ConstraintError.Constraint carries what SQLite names in its message (the
+// columns, e.g. "users.email", for UNIQUE and NOT NULL; the name or
+// expression for CHECK; nothing for FOREIGN KEY). tx.GetContext returns
+// storage.ErrNoRows when no row matches. SQLite has no deadlock or
+// serialization-failure error; contention surfaces as SQLITE_BUSY.
 //
 // Inside fn, use tx only. Calling the adapter (Create, Update, ...) from fn
 // uses another connection, which waits on this transaction's write lock until
