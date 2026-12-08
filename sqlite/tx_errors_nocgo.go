@@ -17,3 +17,9 @@ func mapError(err error) error {
 func inTransaction(*sqlx.Conn) bool {
 	return true
 }
+
+// boundaryOf returns nil: without cgo there is no SQLite connection to put
+// commit and rollback hooks on.
+func boundaryOf(*sqlx.Conn) *boundary {
+	return nil
+}

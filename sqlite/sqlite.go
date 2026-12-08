@@ -69,6 +69,10 @@ type SQLite struct {
 
 	closeOnce sync.Once
 
+	// txHooksOnly makes WithTx rely on its commit and rollback hooks alone,
+	// without the keyword guard and the autocommit check. Tests only.
+	txHooksOnly bool
+
 	// Target allows to set a static target. If it is empty, the target will be
 	// dynamic - the one set at the operation (count, create, delete, etc) time.
 	// Depending on the storage, target is a collection, a table, a bucket, etc.

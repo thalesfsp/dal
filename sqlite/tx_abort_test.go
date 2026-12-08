@@ -167,7 +167,8 @@ func TestSQLiteWithTx_SavepointsAllowed(t *testing.T) {
 }
 
 // A multi-statement string is not inspected by the keyword check, but the
-// autocommit check catches the COMMIT it smuggles in.
+// commit hook vetoes the COMMIT it smuggles in (SQLite rolls back instead),
+// and the Tx is dead afterwards.
 func TestSQLiteWithTx_MultiStatementCommitIsCaught(t *testing.T) {
 	s := newSeededTxStore(t)
 
@@ -180,7 +181,9 @@ func TestSQLiteWithTx_MultiStatementCommitIsCaught(t *testing.T) {
 		return nil
 	})
 
-	require.NoError(t, smuggleErr)
+	var se sqlite3.Error
+	require.ErrorAs(t, smuggleErr, &se)
+	require.Equal(t, sqlite3.ErrConstraintCommitHook, se.ExtendedCode)
 	require.ErrorIs(t, afterErr, storage.ErrTxAborted)
 	require.ErrorIs(t, err, storage.ErrTxAborted)
 	assert.Equal(t, 1, countRows(t, s, "items"))

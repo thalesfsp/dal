@@ -95,14 +95,23 @@ func releaseConn(conn *sqlx.Conn, dirty bool) {
 // storage.ErrNoRows when no row matches. SQLite has no deadlock or
 // serialization-failure error; contention surfaces as SQLITE_BUSY.
 //
-// A statement that makes SQLite end the transaction itself (an `INSERT OR
-// ROLLBACK` conflict, a trigger's `RAISE(ROLLBACK, ...)`, or a COMMIT hidden
-// in a multi-statement string) is detected right after it runs: every later
-// tx call returns storage.ErrTxAborted without running, and WithTx returns
-// storage.ErrTxAborted (joined with fn's error), never success. `RAISE(ABORT,
-// ...)` fails only its statement and leaves the transaction open. Transaction
-// control statements (BEGIN, COMMIT, END, ROLLBACK, ...) are refused with
-// storage.ErrTxControlStatement; SAVEPOINT, RELEASE, and ROLLBACK TO work.
+// The transaction boundary is held by SQLite's commit and rollback hooks on
+// the pinned connection (cgo builds), without parsing SQL: while fn runs,
+// SQLite turns any commit other than WithTx's own final COMMIT into a
+// rollback (a COMMIT hidden in a multi-statement string fails with
+// SQLITE_CONSTRAINT_COMMITHOOK and its work is undone), and any rollback
+// WithTx did not issue (an `INSERT OR ROLLBACK` conflict, a trigger's
+// `RAISE(ROLLBACK, ...)`, a ROLLBACK in fn's SQL) ends the Tx, even if fn's
+// SQL begins a new transaction right after. Once that happens every later tx
+// call returns storage.ErrTxAborted without running, and WithTx returns
+// storage.ErrTxAborted (joined with fn's error), never success. The hooks are
+// inactive again before the connection goes back to the pool. `RAISE(ABORT,
+// ...)` fails only its statement and leaves the transaction open. As extra,
+// best-effort layers, a statement whose first keyword is transaction control
+// (BEGIN, COMMIT, END, ROLLBACK, ...) is refused with
+// storage.ErrTxControlStatement before it is sent (SAVEPOINT, RELEASE, and
+// ROLLBACK TO work), and the connection's autocommit state is checked after
+// every statement.
 // A foreign key enforced by an action trigger (ON DELETE RESTRICT) is
 // storage.ErrForeignKeyViolation too.
 //
@@ -138,7 +147,15 @@ func (p *SQLite) WithTx(
 
 	dirty := false
 
-	defer func() { releaseConn(conn, dirty) }()
+	// The commit and rollback hooks guard this transaction's boundary; they
+	// are inactive again before the connection goes back to the pool, on
+	// every path (success, error, panic, discard).
+	b := boundaryOf(conn)
+
+	defer func() {
+		b.disarm()
+		releaseConn(conn, dirty)
+	}()
 
 	// Cleanup must run even when the caller's context is already cancelled.
 	cleanupCtx := context.WithoutCancel(ctx)
@@ -173,13 +190,20 @@ func (p *SQLite) WithTx(
 		return customerror.NewFailedToError("begin transaction", customerror.WithError(mapError(err)))
 	}
 
+	b.arm()
+
 	rollback := func() error {
 		var err error
 
 		// A statement in fn may already have ended the transaction (see
 		// sqltx.WithInTx); then there is nothing to roll back.
 		if inTransaction(conn) {
-			if _, err = conn.ExecContext(cleanupCtx, "ROLLBACK"); err != nil {
+			err = b.own(false, func() error {
+				_, err := conn.ExecContext(cleanupCtx, "ROLLBACK")
+
+				return err
+			})
+			if err != nil {
 				dirty = true
 			}
 		}
@@ -190,7 +214,11 @@ func (p *SQLite) WithTx(
 	}
 
 	commit := func() error {
-		if _, err := conn.ExecContext(ctx, "COMMIT"); err != nil {
+		if err := b.own(true, func() error {
+			_, err := conn.ExecContext(ctx, "COMMIT")
+
+			return err
+		}); err != nil {
 			// A failed COMMIT (deferred constraint, busy, cancelled context)
 			// leaves the SQLite transaction open: end it.
 			if rbErr := rollback(); rbErr != nil {
@@ -205,7 +233,18 @@ func (p *SQLite) WithTx(
 		return nil
 	}
 
-	t := sqltx.NewTx(conn, mapError, sqltx.WithInTx(func() bool { return inTransaction(conn) }))
+	// After every statement: the Tx is dead once SQLite left the transaction
+	// (autocommit) or rolled back a transaction WithTx did not end (the
+	// rollback hook), even if fn's SQL began a new one since.
+	stillIn := func() bool { return inTransaction(conn) && !b.endedBehindOurBack() }
+	txOpts := []sqltx.Option{}
+
+	if p.txHooksOnly {
+		stillIn = func() bool { return !b.endedBehindOurBack() }
+		txOpts = append(txOpts, sqltx.WithoutControlCheck())
+	}
+
+	t := sqltx.NewTx(conn, mapError, append(txOpts, sqltx.WithInTx(stillIn))...)
 
 	return sqltx.Run(ctx, t, fn, commit, rollback, mapError)
 }
