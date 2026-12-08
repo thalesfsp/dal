@@ -22,7 +22,9 @@ type Querier interface {
 }
 
 // MapFunc turns a driver error into a *storage.ConstraintError when it is a
-// constraint violation, and returns it unchanged otherwise.
+// constraint violation, wraps it with storage.ErrDeadlock or
+// storage.ErrSerializationFailure when it is one of those, and returns it
+// unchanged otherwise.
 type MapFunc func(err error) error
 
 // tx implements storage.Tx. The handle is an unexported field, never embedded,
@@ -49,7 +51,17 @@ func (t *tx) GetContext(ctx context.Context, dest any, query string, args ...any
 		return err
 	}
 
-	return Map(t.q.GetContext(ctx, dest, query, args...), t.mapErr)
+	err := t.q.GetContext(ctx, dest, query, args...)
+
+	// A context cancelled mid-query can close the result set early, which a
+	// driver may report as "no rows". That is a cancellation, not an absence.
+	if errors.Is(err, sql.ErrNoRows) {
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return ctxErr
+		}
+	}
+
+	return Map(err, t.mapErr)
 }
 
 // SelectContext implements storage.Tx.
@@ -71,17 +83,30 @@ func NewTx(q Querier, mapErr MapFunc) storage.Tx {
 	return &tx{q: q, mapErr: mapErr}
 }
 
-// Map applies mapErr to err unless err is nil or already typed.
+// Map types err: sql.ErrNoRows becomes storage.ErrNoRows, and anything else
+// goes through mapErr (constraint and retryable driver errors). A nil or
+// already typed error is returned unchanged, so mapping twice is harmless.
 func Map(err error, mapErr MapFunc) error {
-	if err == nil {
-		return nil
-	}
-
-	if _, ok := errors.AsType[*storage.ConstraintError](err); ok {
+	if err == nil || isTyped(err) {
 		return err
 	}
 
+	if errors.Is(err, sql.ErrNoRows) {
+		return storage.ErrNoRows
+	}
+
 	return mapErr(err)
+}
+
+// isTyped reports whether err already carries one of the storage sentinels.
+func isTyped(err error) bool {
+	if _, ok := errors.AsType[*storage.ConstraintError](err); ok {
+		return true
+	}
+
+	return errors.Is(err, storage.ErrNoRows) ||
+		errors.Is(err, storage.ErrDeadlock) ||
+		errors.Is(err, storage.ErrSerializationFailure)
 }
 
 // Run executes fn with t, then calls commit when fn returns nil, or rollback

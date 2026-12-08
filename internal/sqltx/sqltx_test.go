@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -18,8 +19,9 @@ var (
 
 // fakeQuerier records calls and returns err from every method.
 type fakeQuerier struct {
-	err   error
-	calls []string
+	err    error
+	calls  []string
+	during func() // runs inside GetContext, before it returns
 }
 
 func (f *fakeQuerier) ExecContext(context.Context, string, ...any) (sql.Result, error) {
@@ -30,6 +32,10 @@ func (f *fakeQuerier) ExecContext(context.Context, string, ...any) (sql.Result, 
 
 func (f *fakeQuerier) GetContext(context.Context, any, string, ...any) error {
 	f.calls = append(f.calls, "get")
+
+	if f.during != nil {
+		f.during()
+	}
 
 	return f.err
 }
@@ -185,4 +191,54 @@ func TestRun_DoneContextRollsBackEvenWhenFnReturnsNil(t *testing.T) {
 	require.ErrorIs(t, err, context.Canceled)
 	assert.Equal(t, 0, r.commits)
 	assert.Equal(t, 1, r.rollbacks)
+}
+
+func TestTx_GetContextNoRowsIsTyped(t *testing.T) {
+	tx := NewTx(&fakeQuerier{err: sql.ErrNoRows}, identity)
+
+	err := tx.GetContext(t.Context(), nil, "x")
+	require.ErrorIs(t, err, storage.ErrNoRows)
+	require.ErrorIs(t, err, sql.ErrNoRows)
+
+	_, isConstraint := errors.AsType[*storage.ConstraintError](err)
+	assert.False(t, isConstraint)
+}
+
+func TestTx_GetContextNoRowsSkipsTheDriverMapper(t *testing.T) {
+	// A driver mapper that types everything must not see a no-rows result.
+	err := NewTx(&fakeQuerier{err: fmt.Errorf("sqlx: %w", sql.ErrNoRows)}, mapToUnique).GetContext(t.Context(), nil, "x")
+	require.ErrorIs(t, err, storage.ErrNoRows)
+	assert.NotErrorIs(t, err, storage.ErrUniqueViolation)
+}
+
+func TestTx_GetContextOtherFailureIsNotNoRows(t *testing.T) {
+	err := NewTx(&fakeQuerier{err: errDriver}, identity).GetContext(t.Context(), nil, "x")
+	require.ErrorIs(t, err, errDriver)
+	assert.NotErrorIs(t, err, storage.ErrNoRows)
+	assert.NotErrorIs(t, err, sql.ErrNoRows)
+}
+
+// A context cancelled while the query runs can surface from the driver as
+// "no rows" (the result set closed early). That must be reported as the
+// context error, never as ErrNoRows.
+func TestTx_GetContextCancelledMidQueryIsNotNoRows(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	q := &fakeQuerier{err: sql.ErrNoRows, during: cancel}
+
+	err := NewTx(q, identity).GetContext(ctx, nil, "x")
+	require.ErrorIs(t, err, context.Canceled)
+	assert.NotErrorIs(t, err, storage.ErrNoRows)
+	assert.NotErrorIs(t, err, sql.ErrNoRows)
+}
+
+func TestMap_LeavesRetryableAndNoRowsAlone(t *testing.T) {
+	for _, typed := range []error{
+		fmt.Errorf("%w: %w", storage.ErrDeadlock, errDriver),
+		fmt.Errorf("%w: %w", storage.ErrSerializationFailure, errDriver),
+	} {
+		got := Map(typed, mapToUnique)
+		assert.Same(t, typed, got, "already typed: %v", typed)
+	}
+
+	assert.Equal(t, storage.ErrNoRows, Map(storage.ErrNoRows, mapToUnique))
 }

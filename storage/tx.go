@@ -32,6 +32,34 @@ var (
 	ErrNotNullViolation = errors.New("not null constraint violation")
 )
 
+// Retryable transaction sentinels. Adapters wrap the driver error so both
+// errors.Is(err, ErrSerializationFailure) and errors.As(err, &driverErr) hold.
+// The usual response is to run the whole transaction again.
+var (
+	// ErrSerializationFailure is a serialization failure (postgres 40001):
+	// a concurrent transaction made this one impossible to serialize.
+	ErrSerializationFailure = errors.New("serialization failure")
+
+	// ErrDeadlock is a detected deadlock (postgres 40P01). SQLite has no
+	// deadlock error: lock waits there end in SQLITE_BUSY instead.
+	ErrDeadlock = errors.New("deadlock detected")
+)
+
+// ErrNoRows is returned by Tx.GetContext when the query matches no row.
+// Both errors.Is(err, ErrNoRows) and errors.Is(err, sql.ErrNoRows) hold, so
+// code written against database/sql keeps working. A raw sql.ErrNoRows is not
+// ErrNoRows.
+var ErrNoRows error = noRowsError{}
+
+// noRowsError is ErrNoRows' type; it matches sql.ErrNoRows in errors.Is.
+type noRowsError struct{}
+
+// Error implements the error interface.
+func (noRowsError) Error() string { return sql.ErrNoRows.Error() }
+
+// Is reports whether target is sql.ErrNoRows.
+func (noRowsError) Is(target error) bool { return target == sql.ErrNoRows }
+
 // ConstraintError is a typed constraint violation reported by the database.
 //
 // errors.Is(err, Kind) is true, and Unwrap returns the driver's own error, so

@@ -2,7 +2,9 @@ package storage_test
 
 import (
 	"context"
+	"database/sql"
 	"errors"
+	"fmt"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -86,4 +88,22 @@ func TestConstraintError_IsAsUnwrap(t *testing.T) {
 
 	noKind := &storage.ConstraintError{Err: driverErr}
 	assert.False(t, noKind.Is(nil), "a nil Kind must not match a nil target")
+}
+
+func TestErrNoRows_MatchesBothSentinels(t *testing.T) {
+	wrapped := fmt.Errorf("get: %w", storage.ErrNoRows)
+
+	assert.ErrorIs(t, wrapped, storage.ErrNoRows)
+	assert.ErrorIs(t, wrapped, sql.ErrNoRows, "callers using database/sql's sentinel keep working")
+	assert.Equal(t, sql.ErrNoRows.Error(), storage.ErrNoRows.Error())
+
+	assert.NotErrorIs(t, sql.ErrNoRows, storage.ErrNoRows, "a raw driver no-rows is not the typed one")
+	assert.NotErrorIs(t, errors.New("syntax error"), storage.ErrNoRows)
+	assert.NotErrorIs(t, context.Canceled, storage.ErrNoRows)
+}
+
+func TestRetryableSentinels_AreDistinct(t *testing.T) {
+	assert.NotErrorIs(t, storage.ErrDeadlock, storage.ErrSerializationFailure)
+	assert.NotErrorIs(t, storage.ErrSerializationFailure, storage.ErrDeadlock)
+	assert.NotErrorIs(t, storage.ErrDeadlock, storage.ErrUniqueViolation)
 }
