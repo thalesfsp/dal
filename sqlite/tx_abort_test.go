@@ -296,3 +296,27 @@ func TestMapError_TriggerErrorOtherThanForeignKeyPassesThrough(t *testing.T) {
 	err := mapError(se)
 	assert.False(t, errors.Is(err, storage.ErrForeignKeyViolation))
 }
+
+// Only SQLite's own foreign key message is a foreign key violation; a custom
+// trigger whose message merely contains it is not.
+func TestSQLiteWithTx_TriggerMessageContainingForeignKeyTextIsNotTyped(t *testing.T) {
+	s := newSeededTxStore(t)
+
+	_, err := s.Client.ExecContext(t.Context(), `CREATE TRIGGER fkish BEFORE INSERT ON items WHEN NEW.name = 'boom'
+		BEGIN SELECT RAISE(ABORT, 'custom: FOREIGN KEY constraint failed'); END`)
+	require.NoError(t, err)
+
+	err = s.WithTx(t.Context(), nil, func(ctx context.Context, tx storage.Tx) error {
+		_, err := tx.ExecContext(ctx, "INSERT INTO items (id, name, qty) VALUES ('t', 'boom', 1)")
+
+		return err
+	})
+
+	var se sqlite3.Error
+	require.ErrorAs(t, err, &se)
+	require.Equal(t, sqlite3.ErrConstraintTrigger, se.ExtendedCode, "the premise: SQLite reports it as a trigger constraint")
+	assert.NotErrorIs(t, err, storage.ErrForeignKeyViolation)
+
+	var ce *storage.ConstraintError
+	assert.NotErrorAs(t, err, &ce)
+}

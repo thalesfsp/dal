@@ -21,6 +21,10 @@ var constraintKinds = map[sqlite3.ErrNoExtended]error{
 	sqlite3.ErrConstraintNotNull:    storage.ErrNotNullViolation,
 }
 
+// fkTriggerMessage is the message SQLite reports when a foreign key action
+// trigger (ON DELETE RESTRICT, ...) refuses a change.
+const fkTriggerMessage = "FOREIGN KEY constraint failed"
+
 // mapError turns a SQLite constraint error into a *storage.ConstraintError
 // and returns any other error unchanged. SQLite has no deadlock or
 // serialization-failure error (lock waits end in SQLITE_BUSY), so nothing maps
@@ -34,10 +38,11 @@ func mapError(err error) error {
 	kind, ok := constraintKinds[se.ExtendedCode]
 
 	// SQLite implements foreign key actions such as ON DELETE RESTRICT as
-	// triggers, so their violation reports SQLITE_CONSTRAINT_TRIGGER with the
-	// usual foreign key message.
+	// triggers, so their violation reports SQLITE_CONSTRAINT_TRIGGER with
+	// exactly SQLite's foreign key message. A user trigger's RAISE message
+	// that merely contains that text is not a foreign key violation.
 	if !ok && se.ExtendedCode == sqlite3.ErrConstraintTrigger &&
-		strings.Contains(se.Error(), "FOREIGN KEY constraint failed") {
+		se.Error() == fkTriggerMessage {
 		kind, ok = storage.ErrForeignKeyViolation, true
 	}
 
