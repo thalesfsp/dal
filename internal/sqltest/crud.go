@@ -38,7 +38,8 @@ const (
 // Retrieve on s with hostile values and asserts that every statement the
 // adapter sent carried placeholder in its SQL text, never a value, and that
 // the values arrived as bound arguments and round-tripped unchanged. The
-// table must exist and be empty.
+// table must exist and be empty. A nil rec skips the SQL-text checks, for a
+// real server where nothing records statements.
 func CheckBoundCRUD(t *testing.T, s storage.IStorage, table string, rec *Recorder, placeholder string) {
 	t.Helper()
 
@@ -46,7 +47,13 @@ func CheckBoundCRUD(t *testing.T, s storage.IStorage, table string, rec *Recorde
 
 	in := &Row{ID: EvilID, Name: EvilName, Version: "1"}
 
-	rec.Reset()
+	reset := func() {
+		if rec != nil {
+			rec.Reset()
+		}
+	}
+
+	reset()
 
 	id, err := s.Create(ctx, EvilID, table, in, &create.Create{})
 	require.NoError(t, err)
@@ -55,14 +62,14 @@ func CheckBoundCRUD(t *testing.T, s storage.IStorage, table string, rec *Recorde
 
 	var got Row
 
-	rec.Reset()
+	reset()
 	require.NoError(t, s.Retrieve(ctx, EvilID, table, &got, &retrieve.Retrieve{}))
 	assert.Equal(t, *in, got)
 	requireBound(t, rec, "SELECT", placeholder, EvilID)
 
 	upd := &Row{ID: EvilID, Name: EvilName + " v2", Version: EvilVersion}
 
-	rec.Reset()
+	reset()
 	require.NoError(t, s.Update(ctx, EvilID, table, upd, &update.Update{}))
 	requireBound(t, rec, "UPDATE", placeholder, EvilID, EvilVersion)
 
@@ -70,7 +77,7 @@ func CheckBoundCRUD(t *testing.T, s storage.IStorage, table string, rec *Recorde
 	require.NoError(t, s.Retrieve(ctx, EvilID, table, &got, &retrieve.Retrieve{}))
 	assert.Equal(t, *upd, got)
 
-	rec.Reset()
+	reset()
 	require.NoError(t, s.Delete(ctx, EvilID, table, &deleteparams.Delete{}))
 	requireBound(t, rec, "DELETE", placeholder, EvilID)
 
@@ -91,6 +98,10 @@ func CheckBoundCRUD(t *testing.T, s storage.IStorage, table string, rec *Recorde
 // value is among its arguments.
 func requireBound(t *testing.T, rec *Recorder, verb, placeholder string, values ...string) {
 	t.Helper()
+
+	if rec == nil {
+		return
+	}
 
 	var found []Statement
 

@@ -3,9 +3,12 @@
 package postgres
 
 import (
+	"context"
 	"fmt"
+	"os"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
 	"github.com/thalesfsp/dal/v3/internal/shared"
@@ -45,4 +48,28 @@ func TestPostgres_CRUDBindsParameters(t *testing.T) {
 	str, rec := newRecordingStorage(t)
 
 	sqltest.CheckBoundCRUD(t, str, shared.TableName, rec, "$1")
+}
+
+// The same hostile round trip against a real postgres server (CI only).
+func TestPostgres_CRUDBindsParameters_Integration(t *testing.T) {
+	if testing.Short() || !shared.IsEnvironment(shared.Integration) {
+		t.Skip("Skipping test. Not in e2e " + shared.Integration + " environment.")
+	}
+
+	host := os.Getenv("POSTGRES_HOST")
+	if host == "" {
+		t.Fatal("POSTGRES_HOST is not set")
+	}
+
+	p, err := New(t.Context(), host)
+	require.NoError(t, err)
+
+	t.Cleanup(func() { _ = p.Close() })
+
+	table := fmt.Sprintf("dal_bound_it_%d", time.Now().UnixNano())
+	require.NoError(t, p.createTable(t.Context(), table, testTableDefinition))
+
+	t.Cleanup(func() { _ = p.deleteTable(context.Background(), table) })
+
+	sqltest.CheckBoundCRUD(t, p, table, nil, "")
 }
