@@ -50,8 +50,11 @@ func TestPostgres_CRUDBindsParameters(t *testing.T) {
 	sqltest.CheckBoundCRUD(t, str, shared.TableName, rec, "$1")
 }
 
-// The same hostile round trip against a real postgres server (CI only).
-func TestPostgres_CRUDBindsParameters_Integration(t *testing.T) {
+// Hostile values round-trip unchanged through CRUD against a real postgres
+// server (CI only), and the table survives. It passes no recorder, so it does
+// not see the SQL text and cannot tell bound values from escaped ones: binding
+// itself is proven by the recorder-backed TestPostgres_CRUDBindsParameters.
+func TestPostgres_CRUDRoundTripsHostileValues_Integration(t *testing.T) {
 	if testing.Short() || !shared.IsEnvironment(shared.Integration) {
 		t.Skip("Skipping test. Not in e2e " + shared.Integration + " environment.")
 	}
