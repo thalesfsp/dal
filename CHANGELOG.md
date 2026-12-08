@@ -67,11 +67,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   SQL text. They now send `$N` (postgres) or `?` (sqlite, mysql) placeholders
   with the values as bind arguments. `List` and `Count` still run `Search` as
   raw SQL by design: never build `Search` from untrusted input.
-- `sqlite`: statements are built with goqu's `sqlite3` dialect (backtick
-  quoting) instead of goqu's default dialect, which it fell back to because
-  the dialect was never registered.
 
 ### Changed
+- `postgres`, `sqlite`, `mysql`: because CRUD now sends values as bind
+  parameters (see Fixed), the driver converts them instead of goqu's SQL
+  literals. What callers may notice: on `sqlite` a `[]byte` is stored as a
+  BLOB, not text, and a nil `[]byte` as NULL, not `''`; a value built with
+  `goqu.L("... ? ...", v)` is bound too, so postgres may need an explicit cast
+  where it cannot infer the type (e.g. `$1::text IS NULL`); on `mysql` a
+  `time.Time` is converted to the DSN's `loc` (UTC unless set) rather than
+  always UTC: set `loc=UTC` to keep the previous behaviour. `sqlite` keeps
+  goqu's default dialect (double-quoted identifiers), as in 3.1.1.
+  `Tx.GetContext` returns `storage.ErrNoRows`, not `sql.ErrNoRows` itself:
+  compare with `errors.Is`, never `==`.
 - `sqlite`: a write transaction started by `WithTx` begins with
   `BEGIN IMMEDIATE` when the DSN sets no `_txlock`, so concurrent writers queue
   on the busy timeout instead of failing with `SQLITE_BUSY` on a lock upgrade.
