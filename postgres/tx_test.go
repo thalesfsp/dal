@@ -599,3 +599,39 @@ func TestPostgresWithTx_RejectsTransactionControl(t *testing.T) {
 		assert.Equal(t, []string{"SAVEPOINT s", "ROLLBACK TO SAVEPOINT s", "RELEASE SAVEPOINT s"}, s.execs)
 	})
 }
+
+// The keyword guard is best-effort, not a security boundary, but it reads the
+// leading comments as postgres does: a byte order mark is skipped, `--` ends
+// at a carriage return too, and block comments nest.
+func TestPostgresWithTx_KeywordGuardReadsCommentsAsPostgres(t *testing.T) {
+	for _, stmt := range []string{"-- note\rCOMMIT", "\xef\xbb\xbfCOMMIT", "/* a /* b */ */ END"} {
+		t.Run(fmt.Sprintf("%q rejected", stmt), func(t *testing.T) {
+			s := &fakeState{}
+			p := newFakePostgres(t, s)
+
+			err := p.WithTx(t.Context(), nil, func(ctx context.Context, tx storage.Tx) error {
+				_, err := tx.ExecContext(ctx, stmt)
+
+				return err
+			})
+
+			require.ErrorIs(t, err, storage.ErrTxControlStatement)
+			assert.Empty(t, s.execs)
+			assert.Equal(t, 0, s.commits)
+		})
+	}
+
+	t.Run("a COMMIT inside a nested comment is allowed", func(t *testing.T) {
+		s := &fakeState{}
+		p := newFakePostgres(t, s)
+		stmt := "/* outer /* inner */ COMMIT */ SELECT 1"
+
+		require.NoError(t, p.WithTx(t.Context(), nil, func(ctx context.Context, tx storage.Tx) error {
+			_, err := tx.ExecContext(ctx, stmt)
+
+			return err
+		}))
+		assert.Equal(t, []string{stmt}, s.execs)
+		assert.Equal(t, 1, s.commits)
+	})
+}

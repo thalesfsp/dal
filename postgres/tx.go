@@ -66,8 +66,12 @@ func mapError(err error) error {
 //
 // A tx statement whose first keyword is transaction control (BEGIN, START,
 // COMMIT, END, ABORT, ROLLBACK but not ROLLBACK TO, PREPARE TRANSACTION) is
-// refused with storage.ErrTxControlStatement before it is sent. Only the first
-// statement is inspected: a multi-statement string without args goes over
+// refused with storage.ErrTxControlStatement before it is sent. The keyword is
+// found as postgres would find it: after a byte order mark, whitespace, `--`
+// comments (ended by a newline or carriage return), and nested `/* */`
+// comments. This check is best-effort, not a security boundary: callers own
+// their SQL (values are always bound). Only the first statement is inspected:
+// a multi-statement string without args goes over
 // pq's simple protocol as is, so it must never contain transaction control;
 // nothing here can detect a COMMIT hidden after the first statement.
 func (p *Postgres) WithTx(
@@ -100,5 +104,5 @@ func (p *Postgres) WithTx(
 		return nil
 	}
 
-	return sqltx.Run(ctx, sqltx.NewTx(tx, mapError), fn, tx.Commit, rollback, mapError)
+	return sqltx.Run(ctx, sqltx.NewTx(tx, mapError, sqltx.WithNestedComments()), fn, tx.Commit, rollback, mapError)
 }

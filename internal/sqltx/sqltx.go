@@ -43,12 +43,29 @@ func WithInTx(inTx func() bool) Option {
 	return func(t *tx) { t.inTx = inTx }
 }
 
+// WithNestedComments makes the keyword check read `/* */` comments as
+// nesting, as postgres does: `/* a /* b */ c */` is one comment. Leave it off
+// for SQLite, which ends a block comment at the first `*/`.
+func WithNestedComments() Option {
+	return func(t *tx) { t.nested = true }
+}
+
+// WithoutControlCheck turns the keyword check off, so every statement is sent
+// as is. Only tests use it, to prove the adapter's other boundary layers hold
+// on their own.
+func WithoutControlCheck() Option {
+	return func(t *tx) { t.noControlCheck = true }
+}
+
 // tx implements storage.Tx. The handle is an unexported field, never embedded,
 // so the caller's function cannot type-assert Commit or Rollback out of it.
 type tx struct {
 	q      Querier
 	mapErr MapFunc
 	inTx   func() bool
+
+	nested         bool // block comments nest (postgres)
+	noControlCheck bool // tests only: send transaction control as is
 
 	// mu serialises each statement with its inTx check, so a statement from
 	// another goroutine in fn can never run between a statement that ended
@@ -65,8 +82,10 @@ func (t *tx) do(ctx context.Context, query string, stmt func() error) error {
 		return err
 	}
 
-	if kw := txControlKeyword(query); kw != "" {
-		return fmt.Errorf("%w: %s", storage.ErrTxControlStatement, kw)
+	if !t.noControlCheck {
+		if kw := txControlKeyword(query, t.nested); kw != "" {
+			return fmt.Errorf("%w: %s", storage.ErrTxControlStatement, kw)
+		}
 	}
 
 	t.mu.Lock()
@@ -136,11 +155,13 @@ func (t *tx) Rebind(query string) string {
 
 // NewTx wraps q as a storage.Tx whose errors go through mapErr.
 //
-// Every method rejects a statement whose first keyword (after whitespace,
-// semicolons, and SQL comments) starts or ends a transaction with
-// storage.ErrTxControlStatement, without sending it. Only that first keyword
-// is inspected: a multi-statement string such as "SELECT 1; COMMIT" passes.
-// See WithInTx for the check that catches it after the fact.
+// Every method rejects a statement whose first keyword (after a byte order
+// mark, whitespace, semicolons, and SQL comments) starts or ends a transaction
+// with storage.ErrTxControlStatement, without sending it. This check is
+// best-effort, not a security boundary: callers own their SQL, and values are
+// always bound. Only that first keyword is inspected: a multi-statement string
+// such as "SELECT 1; COMMIT" passes. See WithInTx, and the adapter's own
+// checks, for what catches it after the fact.
 func NewTx(q Querier, mapErr MapFunc, opts ...Option) storage.Tx {
 	t := &tx{q: q, mapErr: mapErr}
 
@@ -154,8 +175,8 @@ func NewTx(q Querier, mapErr MapFunc, opts ...Option) storage.Tx {
 // txControlKeyword returns the transaction control keyword query starts with
 // (BEGIN, START, COMMIT, END, ABORT, ROLLBACK not followed by TO, or PREPARE
 // TRANSACTION), or "" when it starts with anything else.
-func txControlKeyword(query string) string {
-	words := leadingWords(query, 3)
+func txControlKeyword(query string, nested bool) string {
+	words := leadingWords(query, 3, nested)
 	if len(words) == 0 {
 		return ""
 	}
@@ -185,30 +206,38 @@ func txControlKeyword(query string) string {
 	return ""
 }
 
+// utf8BOM is the UTF-8 byte order mark, which SQLite skips before a
+// statement.
+const utf8BOM = "\xef\xbb\xbf"
+
 // leadingWords returns up to n leading upper-cased keywords of query,
-// skipping whitespace, semicolons, `--` line comments, and `/* */` block
-// comments. It stops at the first character that is not part of a keyword.
-func leadingWords(query string, n int) []string {
+// skipping byte order marks, whitespace, semicolons, `--` line comments (ended
+// by a newline or a carriage return, as postgres ends them), and `/* */` block
+// comments (nesting when nested is true). It stops at the first character
+// that is not part of a keyword.
+func leadingWords(query string, n int, nested bool) []string {
 	var words []string
 
 	for i := 0; i < len(query) && len(words) < n; {
 		switch c := query[i]; {
 		case c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\f' || c == ';':
 			i++
+		case strings.HasPrefix(query[i:], utf8BOM):
+			i += len(utf8BOM)
 		case strings.HasPrefix(query[i:], "--"):
-			end := strings.IndexByte(query[i:], '\n')
+			end := strings.IndexAny(query[i:], "\n\r")
 			if end < 0 {
 				return words
 			}
 
 			i += end + 1
 		case strings.HasPrefix(query[i:], "/*"):
-			end := strings.Index(query[i+2:], "*/")
+			end := blockCommentEnd(query, i, nested)
 			if end < 0 {
 				return words
 			}
 
-			i += end + 4
+			i = end
 		case isKeywordByte(c):
 			j := i
 			for j < len(query) && isKeywordByte(query[j]) {
@@ -223,6 +252,36 @@ func leadingWords(query string, n int) []string {
 	}
 
 	return words
+}
+
+// blockCommentEnd returns the index just past the block comment that starts
+// at query[start] ("/*"), or -1 when it is not terminated. With nested, each
+// inner "/*" needs its own "*/", as in postgres; otherwise the first "*/"
+// ends it, as in SQLite.
+func blockCommentEnd(query string, start int, nested bool) int {
+	depth := 0
+
+	for i := start; i+1 < len(query); {
+		switch query[i : i+2] {
+		case "/*":
+			if depth == 0 || nested {
+				depth++
+			}
+
+			i += 2
+		case "*/":
+			depth--
+			i += 2
+
+			if depth == 0 {
+				return i
+			}
+		default:
+			i++
+		}
+	}
+
+	return -1
 }
 
 // isKeywordByte reports whether c can be part of an SQL keyword.

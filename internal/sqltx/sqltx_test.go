@@ -267,8 +267,10 @@ func TestTxControlKeyword(t *testing.T) {
 		"COMMIT PREPARED 'x'",
 	}
 
-	for _, q := range rejected {
-		assert.NotEmpty(t, txControlKeyword(q), "must be rejected: %q", q)
+	for _, nested := range []bool{false, true} {
+		for _, q := range rejected {
+			assert.NotEmpty(t, txControlKeyword(q, nested), "must be rejected (nested=%v): %q", nested, q)
+		}
 	}
 
 	allowed := []string{
@@ -295,9 +297,60 @@ func TestTxControlKeyword(t *testing.T) {
 		"SELECT 1; COMMIT", // only the first statement is inspected
 	}
 
-	for _, q := range allowed {
-		assert.Empty(t, txControlKeyword(q), "must be allowed: %q", q)
+	for _, nested := range []bool{false, true} {
+		for _, q := range allowed {
+			assert.Empty(t, txControlKeyword(q, nested), "must be allowed (nested=%v): %q", nested, q)
+		}
 	}
+}
+
+// The scanner skips a leading UTF-8 byte order mark, ends a `--` comment at
+// a carriage return as well as a newline, and counts block comment depth only
+// for a dialect whose comments nest (postgres). SQLite ends a block comment at
+// the first `*/`, so there the text after it is a statement.
+func TestTxControlKeyword_ScannerEdges(t *testing.T) {
+	tests := []struct {
+		query        string
+		flat, nested bool // rejected under each dialect
+	}{
+		{"\xef\xbb\xbfCOMMIT", true, true},
+		{"\xef\xbb\xbf  /* c */ rollback", true, true},
+		{"-- note\rCOMMIT", true, true},
+		{"-- note\r\nCOMMIT", true, true},
+		{"/* outer /* inner */ COMMIT */ SELECT 1", true, false},
+		{"/* a /* b */ COMMIT; */ SELECT 1", true, false},
+		{"/* a /* b */ */ COMMIT", false, true}, // flat: stops at the stray "*/", a SQLite syntax error
+		{"/* a /* b */ c */ /* d */ END", false, true},
+		{"/* a /* b */ COMMIT", true, false}, // unterminated outer comment when nested
+		{"/*/ COMMIT */ SELECT 1", false, false},
+		{"/**/COMMIT", true, true},
+		{"\xef\xbbCOMMIT", false, false}, // not a BOM: stops at the first non-keyword byte
+	}
+
+	for _, tc := range tests {
+		assert.Equal(t, tc.flat, txControlKeyword(tc.query, false) != "", "flat: %q", tc.query)
+		assert.Equal(t, tc.nested, txControlKeyword(tc.query, true) != "", "nested: %q", tc.query)
+	}
+}
+
+func TestTx_NestedCommentsOption(t *testing.T) {
+	ctx := t.Context()
+	q := "/* outer /* inner */ COMMIT */ SELECT 1"
+
+	_, err := NewTx(&fakeQuerier{}, identity).ExecContext(ctx, q)
+	require.ErrorIs(t, err, storage.ErrTxControlStatement, "flat comments: COMMIT is outside the comment")
+
+	f := &fakeQuerier{}
+	_, err = NewTx(f, identity, WithNestedComments()).ExecContext(ctx, q)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"exec"}, f.calls)
+}
+
+func TestTx_WithoutControlCheckSendsEverything(t *testing.T) {
+	f := &fakeQuerier{}
+	_, err := NewTx(f, identity, WithoutControlCheck()).ExecContext(t.Context(), "COMMIT")
+	require.NoError(t, err)
+	assert.Equal(t, []string{"exec"}, f.calls)
 }
 
 func TestTx_RejectsTxControlWithoutSendingIt(t *testing.T) {
