@@ -46,10 +46,12 @@ var (
 )
 
 // ErrTxControlStatement is returned by a Tx method, without sending anything,
-// when the statement's first keyword (after whitespace and SQL comments) ends
-// or starts a transaction: BEGIN, START, COMMIT, END, ABORT, ROLLBACK (but
-// not ROLLBACK TO a savepoint), or PREPARE TRANSACTION. WithTx owns the
-// transaction's boundaries; use SAVEPOINT, RELEASE, and ROLLBACK TO inside fn.
+// when the statement's first keyword (after a byte order mark, whitespace, and
+// SQL comments) ends or starts a transaction: BEGIN, START, COMMIT, END,
+// ABORT, ROLLBACK (but not ROLLBACK TO a savepoint), or PREPARE TRANSACTION.
+// WithTx owns the transaction's boundaries; use SAVEPOINT, RELEASE, and
+// ROLLBACK TO inside fn. The check is best-effort, not a security boundary:
+// only the first statement is read, and callers own their SQL.
 var ErrTxControlStatement = errors.New("transaction control statement is not allowed inside WithTx")
 
 // ErrTxAborted means the database ended the transaction before fn returned,

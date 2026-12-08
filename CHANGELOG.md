@@ -38,8 +38,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   keys can be told apart: postgres reports the constraint name (e.g.
   `users_email_key`), SQLite what its message names (e.g. `users.email`;
   empty for FOREIGN KEY). A SQLite foreign key enforced by an action trigger
-  (`ON DELETE RESTRICT`, reported as `SQLITE_CONSTRAINT_TRIGGER`) is an
-  `ErrForeignKeyViolation` too.
+  (`ON DELETE RESTRICT`, reported as `SQLITE_CONSTRAINT_TRIGGER` with SQLite's
+  exact `FOREIGN KEY constraint failed` message) is an
+  `ErrForeignKeyViolation` too; a user trigger's `RAISE` message that merely
+  contains that text is not.
 - **Typed retryable errors.** `storage.ErrSerializationFailure` (postgres
   `40001`) and `storage.ErrDeadlock` (postgres `40P01`), wrapping the
   `*pq.Error`, in statements and at COMMIT. SQLite reports neither;
@@ -49,16 +51,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   mid-query returns the context error, never `ErrNoRows`. `Retrieve`'s
   not-found error is unchanged (an HTTP 404 `customerror`).
 - **Transaction boundaries stay with `WithTx`.** A `tx` statement whose first
-  keyword (after whitespace and SQL comments) is `BEGIN`, `START`, `COMMIT`,
-  `END`, `ABORT`, `ROLLBACK` (not `ROLLBACK TO`) or `PREPARE TRANSACTION` is
-  refused with `storage.ErrTxControlStatement` before it is sent; use
-  `SAVEPOINT`, `RELEASE` and `ROLLBACK TO` instead. Only the first statement
-  of a string is inspected. On SQLite, a statement that makes the database end
-  the transaction itself (`INSERT OR ROLLBACK`, a trigger's
-  `RAISE(ROLLBACK, ...)`, a `COMMIT` hidden in a multi-statement string) is
-  caught right after it runs: later `tx` calls return `storage.ErrTxAborted`
-  (which also matches `sql.ErrTxDone`) without running, and `WithTx` returns
-  it too, never success.
+  keyword (after a byte order mark, whitespace and SQL comments, read as the
+  database reads them: `--` ends at a newline or carriage return, and postgres
+  block comments nest) is `BEGIN`, `START`, `COMMIT`, `END`, `ABORT`,
+  `ROLLBACK` (not `ROLLBACK TO`) or `PREPARE TRANSACTION` is refused with
+  `storage.ErrTxControlStatement` before it is sent; use `SAVEPOINT`,
+  `RELEASE` and `ROLLBACK TO` instead. This check is best-effort, not a
+  security boundary: only the first statement of a string is inspected, and
+  callers own their SQL. On SQLite (cgo builds), commit and rollback hooks on
+  the pinned connection hold the boundary without parsing SQL: while `fn`
+  runs, a commit other than `WithTx`'s own is turned into a rollback (a
+  `COMMIT` hidden in a multi-statement string fails with
+  `SQLITE_CONSTRAINT_COMMITHOOK` and its work is undone), and a rollback
+  `WithTx` did not issue (`INSERT OR ROLLBACK`, a trigger's
+  `RAISE(ROLLBACK, ...)`, a hidden `ROLLBACK`, even one followed by `BEGIN`)
+  ends the unit: later `tx` calls return `storage.ErrTxAborted` (which also
+  matches `sql.ErrTxDone`) without running, and `WithTx` returns it too,
+  never success. The hooks are inactive outside `WithTx`.
+- `storage.Tx` methods take turns when called from several goroutines and are
+  not re-entrant: calling one from a `sql.Scanner` inside another call on the
+  same `Tx` deadlocks.
 
 ### Fixed
 - **`postgres`, `sqlite`, `mysql`: `Retrieve`, `Create`, `Update`, and
