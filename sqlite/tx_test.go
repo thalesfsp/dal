@@ -15,7 +15,6 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
-	"sync/atomic"
 	"testing"
 	"time"
 
@@ -738,16 +737,21 @@ func TestBeginStatement(t *testing.T) {
 	require.ErrorIs(t, err, errUnsupportedIsolation)
 }
 
-// With the default lock a second writer's BEGIN waits until the first commits;
-// `_txlock=deferred` in the DSN opts out and lets it start at once.
+// With the default lock a second writer's BEGIN needs the write lock the
+// first writer holds, so with no busy timeout it fails busy at once;
+// `_txlock=deferred` in the DSN opts out, and its BEGIN takes no lock and
+// succeeds. The first writer provably holds its transaction (it has written
+// and waits on a channel) for the whole time the contender runs.
 func TestSQLiteWithTx_TxLockModeHonoured(t *testing.T) {
+	const noWait = "_busy_timeout=0&_journal_mode=WAL&_foreign_keys=on"
+
 	tests := []struct {
-		name        string
-		query       string
-		wantBlocked bool
+		name     string
+		query    string
+		wantBusy bool
 	}{
-		{name: "default is immediate", query: txDSNQuery, wantBlocked: true},
-		{name: "_txlock=deferred opts out", query: txDSNQuery + "&_txlock=deferred", wantBlocked: false},
+		{name: "default is immediate", query: noWait, wantBusy: true},
+		{name: "_txlock=deferred opts out", query: noWait + "&_txlock=deferred", wantBusy: false},
 	}
 
 	for _, tt := range tests {
@@ -755,39 +759,51 @@ func TestSQLiteWithTx_TxLockModeHonoured(t *testing.T) {
 			s := openTxStore(t, txDSN(t, tt.query))
 
 			var (
-				firstInside = make(chan struct{})
-				firstDone   atomic.Bool
-				wg          sync.WaitGroup
-				firstErr    error
+				holding  = make(chan struct{})
+				release  = make(chan struct{})
+				wg       sync.WaitGroup
+				firstErr error
 			)
 
 			wg.Go(func() {
 				firstErr = s.WithTx(t.Context(), nil, func(ctx context.Context, tx storage.Tx) error {
 					if err := insertFn("first")(ctx, tx); err != nil {
+						close(holding)
+
 						return err
 					}
 
-					close(firstInside)
-					time.Sleep(300 * time.Millisecond)
-					firstDone.Store(true)
+					close(holding)
+					<-release
 
 					return nil
 				})
 			})
 
-			<-firstInside
+			<-holding
 
-			var sawFirstDone bool
-
-			require.NoError(t, s.WithTx(t.Context(), nil, func(ctx context.Context, tx storage.Tx) error {
-				sawFirstDone = firstDone.Load()
+			contenderRan := false
+			contenderErr := s.WithTx(t.Context(), nil, func(context.Context, storage.Tx) error {
+				contenderRan = true
 
 				return nil
-			}))
+			})
 
+			close(release)
 			wg.Wait()
 			require.NoError(t, firstErr)
-			assert.Equal(t, tt.wantBlocked, sawFirstDone)
+
+			if tt.wantBusy {
+				var se sqlite3.Error
+				require.ErrorAs(t, contenderErr, &se)
+				assert.Equal(t, sqlite3.ErrBusy, se.Code)
+				assert.False(t, contenderRan)
+			} else {
+				require.NoError(t, contenderErr)
+				assert.True(t, contenderRan)
+			}
+
+			assert.Equal(t, 1, countRows(t, s, "items"))
 		})
 	}
 }
