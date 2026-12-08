@@ -37,7 +37,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   constraints). `Constraint` names the violated constraint, so two unique
   keys can be told apart: postgres reports the constraint name (e.g.
   `users_email_key`), SQLite what its message names (e.g. `users.email`;
-  empty for FOREIGN KEY).
+  empty for FOREIGN KEY). A SQLite foreign key enforced by an action trigger
+  (`ON DELETE RESTRICT`, reported as `SQLITE_CONSTRAINT_TRIGGER`) is an
+  `ErrForeignKeyViolation` too.
 - **Typed retryable errors.** `storage.ErrSerializationFailure` (postgres
   `40001`) and `storage.ErrDeadlock` (postgres `40P01`), wrapping the
   `*pq.Error`, in statements and at COMMIT. SQLite reports neither;
@@ -46,6 +48,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   row matches; `errors.Is(err, sql.ErrNoRows)` also holds. A context cancelled
   mid-query returns the context error, never `ErrNoRows`. `Retrieve`'s
   not-found error is unchanged (an HTTP 404 `customerror`).
+- **Transaction boundaries stay with `WithTx`.** A `tx` statement whose first
+  keyword (after whitespace and SQL comments) is `BEGIN`, `START`, `COMMIT`,
+  `END`, `ABORT`, `ROLLBACK` (not `ROLLBACK TO`) or `PREPARE TRANSACTION` is
+  refused with `storage.ErrTxControlStatement` before it is sent; use
+  `SAVEPOINT`, `RELEASE` and `ROLLBACK TO` instead. Only the first statement
+  of a string is inspected. On SQLite, a statement that makes the database end
+  the transaction itself (`INSERT OR ROLLBACK`, a trigger's
+  `RAISE(ROLLBACK, ...)`, a `COMMIT` hidden in a multi-statement string) is
+  caught right after it runs: later `tx` calls return `storage.ErrTxAborted`
+  (which also matches `sql.ErrTxDone`) without running, and `WithTx` returns
+  it too, never success.
 
 ### Fixed
 - **`postgres`, `sqlite`, `mysql`: `Retrieve`, `Create`, `Update`, and
