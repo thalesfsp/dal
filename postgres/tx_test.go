@@ -13,6 +13,7 @@ import (
 
 	"github.com/jmoiron/sqlx"
 	"github.com/lib/pq"
+	"github.com/lib/pq/pqerror"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/thalesfsp/dal/v3/internal/sqltx"
@@ -34,7 +35,7 @@ func TestMapError(t *testing.T) {
 
 	for _, tt := range tests {
 		t.Run(tt.code, func(t *testing.T) {
-			pqErr := &pq.Error{Code: pq.ErrorCode(tt.code), Constraint: "c_" + tt.code, Message: "violation"}
+			pqErr := &pq.Error{Code: pqerror.Code(tt.code), Constraint: "c_" + tt.code, Message: "violation"}
 			err := mapError(fmt.Errorf("exec: %w", pqErr))
 
 			require.ErrorIs(t, err, tt.kind)
@@ -85,7 +86,7 @@ func (s *fakeState) rollbackCount() int {
 type fakeConnector struct{ s *fakeState }
 
 func (c fakeConnector) Connect(context.Context) (driver.Conn, error) { return &fakeConn{s: c.s}, nil }
-func (c fakeConnector) Driver() driver.Driver                       { return fakeDriver{} }
+func (c fakeConnector) Driver() driver.Driver                        { return fakeDriver{} }
 
 type fakeDriver struct{}
 
@@ -95,7 +96,9 @@ type fakeConn struct{ s *fakeState }
 
 func (c *fakeConn) Prepare(string) (driver.Stmt, error) { return nil, errors.New("not supported") }
 func (c *fakeConn) Close() error                        { return nil }
-func (c *fakeConn) Begin() (driver.Tx, error)           { return c.BeginTx(context.Background(), driver.TxOptions{}) }
+func (c *fakeConn) Begin() (driver.Tx, error) {
+	return c.BeginTx(context.Background(), driver.TxOptions{})
+}
 
 func (c *fakeConn) BeginTx(_ context.Context, opts driver.TxOptions) (driver.Tx, error) {
 	c.s.mu.Lock()
@@ -189,7 +192,7 @@ func TestPostgresWithTx_CommitTimeErrorIsTyped(t *testing.T) {
 
 	var pqErr *pq.Error
 	require.ErrorAs(t, err, &pqErr)
-	assert.Equal(t, pq.ErrorCode("23503"), pqErr.Code)
+	assert.Equal(t, pqerror.ForeignKeyViolation, pqErr.Code)
 
 	assert.Equal(t, 1, s.commits)
 	assert.Equal(t, []string{"INSERT INTO child (id) VALUES ($1)"}, s.execs)

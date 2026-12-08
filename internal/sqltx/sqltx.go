@@ -77,8 +77,7 @@ func Map(err error, mapErr MapFunc) error {
 		return nil
 	}
 
-	var ce *storage.ConstraintError
-	if errors.As(err, &ce) {
+	if _, ok := errors.AsType[*storage.ConstraintError](err); ok {
 		return err
 	}
 

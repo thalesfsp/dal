@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/lib/pq"
+	"github.com/lib/pq/pqerror"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"github.com/thalesfsp/dal/v3/internal/shared"
@@ -186,7 +187,7 @@ func TestPostgresWithTx_Integration(t *testing.T) {
 			}
 
 			var pqErr *pq.Error
-			if errors.Is(err, storage.ErrUniqueViolation) && errors.As(err, &pqErr) && pqErr.Code == "23505" {
+			if errors.Is(err, storage.ErrUniqueViolation) && errors.As(err, &pqErr) && pqErr.Code == pqerror.UniqueViolation {
 				unique++
 
 				continue
@@ -255,7 +256,7 @@ func TestPostgresWithTx_Integration(t *testing.T) {
 
 		var pqErr *pq.Error
 		require.ErrorAs(t, bErr, &pqErr)
-		assert.Equal(t, pq.ErrorCode("40001"), pqErr.Code)
+		assert.Equal(t, pqerror.TRSerializationFailure, pqErr.Code)
 
 		var ce *storage.ConstraintError
 		assert.NotErrorAs(t, bErr, &ce, "a serialization failure is not a constraint violation")

@@ -1,3 +1,5 @@
+//go:build cgo
+
 package sqlite
 
 import (
@@ -7,6 +9,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -362,21 +365,19 @@ func TestSQLiteWithTx_ConcurrentSameKey16Goroutines(t *testing.T) {
 }
 
 const (
-	helperEnv   = "DAL_SQLITE_TX_HELPER"
-	helperDSN   = "DAL_SQLITE_TX_DSN"
-	helperDir   = "DAL_SQLITE_TX_DIR"
-	helperIndex = "DAL_SQLITE_TX_INDEX"
+	helperEnv = "DAL_SQLITE_TX_HELPER"
+	helperDSN = "DAL_SQLITE_TX_DSN"
 )
 
 // TestSQLiteTxHelperProcess is not a test: it is the child process of
 // TestSQLiteWithTx_TwoProcessesSameKey and does nothing unless that test
-// re-executed the binary with helperEnv set.
+// re-executed the binary with helperEnv set. It prints READY once the
+// database is open, waits for a line on stdin, races the insert, and prints
+// RESULT=<outcome>.
 func TestSQLiteTxHelperProcess(t *testing.T) {
 	if os.Getenv(helperEnv) != "1" {
 		return
 	}
-
-	dir := os.Getenv(helperDir)
 
 	s, err := New(t.Context(), os.Getenv(helperDSN))
 	if err != nil {
@@ -387,12 +388,12 @@ func TestSQLiteTxHelperProcess(t *testing.T) {
 
 	defer func() { _ = s.Close() }()
 
-	_ = os.WriteFile(filepath.Join(dir, "ready-"+os.Getenv(helperIndex)), nil, 0o600)
+	fmt.Println("READY") //nolint:forbidigo // handshake with the parent process
 
-	for deadline := time.Now().Add(15 * time.Second); time.Now().Before(deadline); time.Sleep(time.Millisecond) {
-		if _, err := os.Stat(filepath.Join(dir, "go")); err == nil {
-			break
-		}
+	if _, err := bufio.NewReader(os.Stdin).ReadString('\n'); err != nil {
+		fmt.Printf("RESULT=other:%v\n", err) //nolint:forbidigo // reported to the parent process
+
+		return
 	}
 
 	fmt.Println("RESULT=" + classify(s.WithTx(t.Context(), nil, insertFn("same")))) //nolint:forbidigo // reported to the parent process
@@ -409,10 +410,36 @@ func classify(err error) string {
 	}
 }
 
+// helperChild is one re-executed test binary and its output lines.
+type helperChild struct {
+	cmd    *exec.Cmd
+	stdin  io.WriteCloser
+	lines  chan string
+	stderr *bytes.Buffer
+}
+
+// next returns the remainder of the first output line with prefix, or false
+// if the child exits or ctx ends first.
+func (c *helperChild) next(ctx context.Context, prefix string) (string, bool) {
+	for {
+		select {
+		case line, open := <-c.lines:
+			if !open {
+				return "", false
+			}
+
+			if after, found := strings.CutPrefix(line, prefix); found {
+				return after, true
+			}
+		case <-ctx.Done():
+			return "", false
+		}
+	}
+}
+
 // Two child processes plus this one race the same insert on one file.
 func TestSQLiteWithTx_TwoProcessesSameKey(t *testing.T) {
-	dir := t.TempDir()
-	dsn := "file:" + filepath.Join(dir, "tx.db") + "?" + txDSNQuery
+	dsn := txDSN(t, txDSNQuery)
 	s := openTxStore(t, dsn)
 
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Second)
@@ -420,50 +447,60 @@ func TestSQLiteWithTx_TwoProcessesSameKey(t *testing.T) {
 
 	const children = 2
 
-	cmds := make([]*exec.Cmd, children)
-	outs := make([]*bytes.Buffer, children)
+	kids := make([]*helperChild, children)
 
 	for i := range children {
-		cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestSQLiteTxHelperProcess$", "-test.count=1")
-		cmd.Env = append(os.Environ(),
-			helperEnv+"=1", helperDSN+"="+dsn, helperDir+"="+dir, fmt.Sprintf("%s=%d", helperIndex, i))
-		outs[i] = &bytes.Buffer{}
-		cmd.Stdout = outs[i]
-		cmd.Stderr = outs[i]
+		// Re-execute this test binary as another writer process.
+		cmd := exec.CommandContext(ctx, os.Args[0], //nolint:gosec // os.Args[0] is this test binary, not external input.
+			"-test.run=^TestSQLiteTxHelperProcess$", "-test.count=1")
+		cmd.Env = append(os.Environ(), helperEnv+"=1", helperDSN+"="+dsn)
+
+		stdin, err := cmd.StdinPipe()
+		require.NoError(t, err)
+
+		stdout, err := cmd.StdoutPipe()
+		require.NoError(t, err)
+
+		kid := &helperChild{cmd: cmd, stdin: stdin, lines: make(chan string, 64), stderr: &bytes.Buffer{}}
+		cmd.Stderr = kid.stderr
 		require.NoError(t, cmd.Start())
 
-		cmds[i] = cmd
+		go func() {
+			defer close(kid.lines)
+
+			sc := bufio.NewScanner(stdout)
+			for sc.Scan() {
+				kid.lines <- sc.Text()
+			}
+		}()
+
+		kids[i] = kid
 	}
 
-	// Wait until both children have opened the database, then release all.
-	for i := range children {
-		for {
-			if _, err := os.Stat(filepath.Join(dir, fmt.Sprintf("ready-%d", i))); err == nil {
-				break
-			}
-
-			require.NoError(t, ctx.Err(), "child %d never became ready: %s", i, outs[i])
-			time.Sleep(5 * time.Millisecond)
-		}
+	// Wait until every child has opened the database, then release them all.
+	for i, kid := range kids {
+		_, ready := kid.next(ctx, "READY")
+		require.True(t, ready, "child %d never became ready: %s", i, kid.stderr)
 	}
 
-	require.NoError(t, os.WriteFile(filepath.Join(dir, "go"), nil, 0o600))
+	for _, kid := range kids {
+		_, err := io.WriteString(kid.stdin, "go\n")
+		require.NoError(t, err)
+	}
 
-	results := []string{classify(s.WithTx(ctx, nil, insertFn("same")))}
+	results := make([]string, 0, 1+children)
+	results = append(results, classify(s.WithTx(ctx, nil, insertFn("same"))))
 
-	for i, cmd := range cmds {
-		require.NoError(t, cmd.Wait(), "child %d: %s", i, outs[i])
+	for i, kid := range kids {
+		result, reported := kid.next(ctx, "RESULT=")
+		require.True(t, reported, "child %d reported nothing: %s", i, kid.stderr)
 
-		result := ""
-
-		sc := bufio.NewScanner(outs[i])
-		for sc.Scan() {
-			if after, ok := strings.CutPrefix(sc.Text(), "RESULT="); ok {
-				result = after
-			}
+		for range kid.lines {
+			// Drain stdout: Wait must not run before every read completes.
 		}
 
-		require.NotEmpty(t, result, "child %d reported nothing: %s", i, outs[i])
+		require.NoError(t, kid.cmd.Wait(), "child %d: %s", i, kid.stderr)
+
 		results = append(results, result)
 	}
 

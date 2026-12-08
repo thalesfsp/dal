@@ -6,6 +6,7 @@ import (
 	"errors"
 
 	"github.com/lib/pq"
+	"github.com/lib/pq/pqerror"
 	"github.com/thalesfsp/customerror"
 	"github.com/thalesfsp/dal/v3/internal/sqltx"
 	"github.com/thalesfsp/dal/v3/storage"
@@ -15,11 +16,11 @@ import (
 var _ storage.ITransactioner = (*Postgres)(nil)
 
 // constraintKinds maps postgres SQLSTATE codes to the storage sentinels.
-var constraintKinds = map[pq.ErrorCode]error{
-	"23505": storage.ErrUniqueViolation,
-	"23503": storage.ErrForeignKeyViolation,
-	"23514": storage.ErrCheckViolation,
-	"23502": storage.ErrNotNullViolation,
+var constraintKinds = map[pqerror.Code]error{
+	pqerror.UniqueViolation:     storage.ErrUniqueViolation,
+	pqerror.ForeignKeyViolation: storage.ErrForeignKeyViolation,
+	pqerror.CheckViolation:      storage.ErrCheckViolation,
+	pqerror.NotNullViolation:    storage.ErrNotNullViolation,
 }
 
 // mapError turns a postgres constraint error into a *storage.ConstraintError
