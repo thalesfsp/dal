@@ -20,6 +20,21 @@ import (
 type Map map[string]IStorage
 
 //////
+// Helpers.
+//////
+
+// indexSlice builds [0, 1, ..., n-1] so concurrentloop.Map never formats
+// concrete adapter structs or raw IDs via %+v into error messages.
+func indexSlice(n int) []int {
+	indices := make([]int, n)
+	for i := range indices {
+		indices[i] = i
+	}
+
+	return indices
+}
+
+//////
 // Methods.
 //////
 
@@ -66,8 +81,16 @@ func CountFromMany(
 	prm *count.Count,
 	options ...Func[*count.Count],
 ) ([]int64, error) {
-	r, errs := concurrentloop.Map(ctx, m.ToSlice(), func(ctx context.Context, s IStorage) (int64, error) {
-		return Count(ctx, s, target, prm, options...)
+	if ctx != nil {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+	}
+
+	storages := m.ToSlice()
+
+	r, errs := concurrentloop.Map(ctx, indexSlice(len(storages)), func(ctx context.Context, idx int) (int64, error) {
+		return Count(ctx, storages[idx], target, prm, options...)
 	}, concurrentloop.WithRemoveZeroValues(false))
 
 	if len(errs) > 0 {
@@ -86,8 +109,16 @@ func CreateIntoMany[T any](
 	prm *create.Create,
 	options ...Func[*create.Create],
 ) ([]string, error) {
-	r, errs := concurrentloop.Map(ctx, m.ToSlice(), func(ctx context.Context, s IStorage) (string, error) {
-		return Create(ctx, s, id, target, t, prm, options...)
+	if ctx != nil {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+	}
+
+	storages := m.ToSlice()
+
+	r, errs := concurrentloop.Map(ctx, indexSlice(len(storages)), func(ctx context.Context, idx int) (string, error) {
+		return Create(ctx, storages[idx], id, target, t, prm, options...)
 	}, concurrentloop.WithRemoveZeroValues(false))
 
 	if len(errs) > 0 {
@@ -105,8 +136,16 @@ func DeleteFromMany(
 	prm *deleteparams.Delete,
 	options ...Func[*deleteparams.Delete],
 ) ([]bool, error) {
-	r, errs := concurrentloop.Map(ctx, m.ToSlice(), func(ctx context.Context, s IStorage) (bool, error) {
-		if err := Delete(ctx, s, id, target, prm, options...); err != nil {
+	if ctx != nil {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+	}
+
+	storages := m.ToSlice()
+
+	r, errs := concurrentloop.Map(ctx, indexSlice(len(storages)), func(ctx context.Context, idx int) (bool, error) {
+		if err := Delete(ctx, storages[idx], id, target, prm, options...); err != nil {
 			return false, err
 		}
 
@@ -130,8 +169,16 @@ func ListFromMany[T any](
 	prm *list.List,
 	options ...Func[*list.List],
 ) ([]T, error) {
-	r, errs := concurrentloop.Map(ctx, m.ToSlice(), func(ctx context.Context, s IStorage) ([]T, error) {
-		return List[[]T](ctx, s, target, prm, options...)
+	if ctx != nil {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+	}
+
+	storages := m.ToSlice()
+
+	r, errs := concurrentloop.Map(ctx, indexSlice(len(storages)), func(ctx context.Context, idx int) ([]T, error) {
+		return List[[]T](ctx, storages[idx], target, prm, options...)
 	}, concurrentloop.WithRemoveZeroValues(false))
 
 	if len(errs) > 0 {
@@ -150,8 +197,16 @@ func RetrieveFromMany[T any](
 	prm *retrieve.Retrieve,
 	options ...Func[*retrieve.Retrieve],
 ) ([]T, error) {
-	r, errs := concurrentloop.Map(ctx, m.ToSlice(), func(ctx context.Context, s IStorage) (T, error) {
-		return Retrieve[T](ctx, s, id, target, prm, options...)
+	if ctx != nil {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+	}
+
+	storages := m.ToSlice()
+
+	r, errs := concurrentloop.Map(ctx, indexSlice(len(storages)), func(ctx context.Context, idx int) (T, error) {
+		return Retrieve[T](ctx, storages[idx], id, target, prm, options...)
 	}, concurrentloop.WithRemoveZeroValues(false))
 
 	if len(errs) > 0 {
@@ -170,8 +225,16 @@ func UpdateIntoMany(
 	prm *update.Update,
 	options ...Func[*update.Update],
 ) ([]bool, error) {
-	r, errs := concurrentloop.Map(ctx, m.ToSlice(), func(ctx context.Context, s IStorage) (bool, error) {
-		if err := Update(ctx, s, id, target, v, prm, options...); err != nil {
+	if ctx != nil {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+	}
+
+	storages := m.ToSlice()
+
+	r, errs := concurrentloop.Map(ctx, indexSlice(len(storages)), func(ctx context.Context, idx int) (bool, error) {
+		if err := Update(ctx, storages[idx], id, target, v, prm, options...); err != nil {
 			return false, err
 		}
 
@@ -197,6 +260,12 @@ func CreateMany[T any](
 	prm *create.Create,
 	itemsMap map[string]T,
 ) ([]string, error) {
+	if ctx != nil {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+	}
+
 	r, errs := concurrentloop.MapM(ctx, itemsMap, func(ctx context.Context, key string, item T) (string, error) {
 		id, err := Create(ctx, str, key, target, item, prm)
 		if err != nil {
@@ -221,8 +290,14 @@ func DeleteMany(
 	prm *deleteparams.Delete,
 	ids ...string,
 ) ([]bool, error) {
-	r, errs := concurrentloop.Map(ctx, ids, func(ctx context.Context, id string) (bool, error) {
-		if err := Delete(ctx, str, id, target, prm); err != nil {
+	if ctx != nil {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+	}
+
+	r, errs := concurrentloop.Map(ctx, indexSlice(len(ids)), func(ctx context.Context, idx int) (bool, error) {
+		if err := Delete(ctx, str, ids[idx], target, prm); err != nil {
 			return false, err
 		}
 
@@ -244,8 +319,14 @@ func RetrieveMany[T any](
 	prm *retrieve.Retrieve,
 	ids ...string,
 ) ([]T, error) {
-	r, errs := concurrentloop.Map(ctx, ids, func(ctx context.Context, id string) (T, error) {
-		return Retrieve[T](ctx, str, id, target, prm)
+	if ctx != nil {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+	}
+
+	r, errs := concurrentloop.Map(ctx, indexSlice(len(ids)), func(ctx context.Context, idx int) (T, error) {
+		return Retrieve[T](ctx, str, ids[idx], target, prm)
 	}, concurrentloop.WithRemoveZeroValues(false))
 
 	if len(errs) > 0 {
@@ -263,6 +344,12 @@ func UpdateMany[T any](
 	prm *update.Update,
 	itemsMap map[string]T,
 ) ([]bool, error) {
+	if ctx != nil {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+	}
+
 	r, errs := concurrentloop.MapM(ctx, itemsMap, func(ctx context.Context, key string, item T) (bool, error) {
 		if err := Update(ctx, str, key, target, item, prm); err != nil {
 			return false, err

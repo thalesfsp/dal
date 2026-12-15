@@ -66,6 +66,17 @@ func Run[P shared.Param, R any](
 ) (R, error) {
 	var zero R
 
+	if ctx != nil {
+		if err := ctx.Err(); err != nil {
+			return zero, customapm.TraceError(
+				ctx,
+				err,
+				config.Storage.GetLogger(),
+				config.FailureCounter,
+			)
+		}
+	}
+
 	if config.RequiresID && config.ID == "" {
 		return zero, customapm.TraceError(
 			ctx,
@@ -152,11 +163,13 @@ func Run[P shared.Param, R any](
 		}
 	}
 
-	config.Storage.GetLogger().PrintlnWithOptions(
-		level.Debug,
-		config.Status,
-		sypl.WithFields(logging.ToAPM(ctx, make(fields.Fields))),
-	)
+	if logging.DebugEnabled(config.Storage.GetLogger()) {
+		config.Storage.GetLogger().PrintlnWithOptions(
+			level.Debug,
+			config.Status,
+			sypl.WithFields(logging.ToAPM(ctx, make(fields.Fields))),
+		)
+	}
 
 	config.SuccessCounter.Add(1)
 

@@ -550,7 +550,7 @@ func New(ctx context.Context, dataSource string) (*MySQL, error) {
 	r := retrier.New(retrier.ExponentialBackoff(3, shared.TimeoutPing), nil)
 
 	if err := r.RunCtx(ctx, func(ctx context.Context) error {
-		if err := client.Ping(); err != nil {
+		if err := client.PingContext(ctx); err != nil {
 			cE := customerror.NewFailedToError(
 				"ping",
 				customerror.WithError(err),

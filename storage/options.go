@@ -4,7 +4,6 @@ import (
 	"context"
 
 	"github.com/thalesfsp/customerror"
-	"github.com/thalesfsp/validation"
 )
 
 //////
@@ -81,11 +80,5 @@ func WithDatabase[T any](db string) Func[T] {
 
 // NewOptions creates Options.
 func NewOptions[T any]() (*Options[T], error) {
-	o := &Options[T]{}
-
-	if err := validation.Validate(o); err != nil {
-		return nil, err
-	}
-
-	return o, nil
+	return &Options[T]{}, nil
 }

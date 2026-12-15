@@ -71,6 +71,9 @@ endif
 lint:
 	@go run $(GOLANGCI_LINT) run --timeout 10m -v -c .golangci.yml ./... && echo "Lint OK"
 
+graphify:
+	@graphify extract . --code-only && graphify cluster-only . --no-label && echo "Graphify OK"
+
 test:
 	@ENVIRONMENT="testing" go run $(CONFIGURER) l d -f testing.env -- go test -timeout 30s -short -v -race -cover \
 	-coverprofile=coverage.out ./... && echo "Test OK"
@@ -88,6 +91,7 @@ test-integration-local:
 	ci-integration-local \
 	coverage \
 	deps \
+	graphify \
 	infra-start \
 	infra-stop \
 	doc \

@@ -3,6 +3,7 @@ package logging
 import (
 	"context"
 	"maps"
+	"os"
 	"sync"
 
 	"github.com/thalesfsp/dal/v3/tracing"
@@ -48,9 +49,10 @@ func Get() *Logger {
 			output.Console(
 				level.Error,
 				processor.MuteBasedOnLevel(level.Fatal, level.Error),
+				processor.Redact(),
 				processor.ChangeFirstCharCase(processor.Lowercase),
 			).SetFormatter(formatter.Text()),
-		)
+		).SetFastGate(true)
 
 		//////
 		// Set singleton.
@@ -66,6 +68,26 @@ func Get() *Logger {
 	})
 
 	return singletonLogger
+}
+
+// DebugEnabled reports whether l may emit debug-level or higher messages,
+// allowing callers to skip expensive field building when disabled.
+func DebugEnabled(l sypl.ISypl) bool {
+	if l == nil {
+		return false
+	}
+
+	if os.Getenv("SYPL_LEVEL") != "" || os.Getenv("SYPL_FILTER") != "" {
+		return true
+	}
+
+	for _, lvl := range l.GetMaxLevel() {
+		if lvl >= level.Debug {
+			return true
+		}
+	}
+
+	return false
 }
 
 // ToAPM adds the installed tracing.Tracer's log-correlation fields (e.g.

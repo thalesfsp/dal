@@ -777,6 +777,17 @@ func RetrieveSigned(
 	target, bucket string,
 	expire time.Duration,
 ) (string, error) {
+	if ctx != nil {
+		if err := ctx.Err(); err != nil {
+			return "", customapm.TraceError(
+				ctx,
+				err,
+				s.GetLogger(),
+				s.GetCounterRetrievedFailed(),
+			)
+		}
+	}
+
 	// Assert that the underlying type of s.GetClient() is *s3.Client.
 	client, ok := s.GetClient().(*awss3.Client)
 	if !ok {

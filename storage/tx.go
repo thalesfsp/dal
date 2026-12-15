@@ -198,6 +198,12 @@ type ITransactioner interface {
 // WithTx runs fn in a transaction on s, or returns ErrTxUnsupported if s does
 // not implement ITransactioner. See ITransactioner for the semantics.
 func WithTx(ctx context.Context, s IStorage, opts *TxOptions, fn func(ctx context.Context, tx Tx) error) error {
+	if ctx != nil {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+	}
+
 	t, ok := s.(ITransactioner)
 	if !ok {
 		return ErrTxUnsupported

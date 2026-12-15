@@ -501,11 +501,13 @@ func (s *Bolt) finishBulkCreateItem(ctx context.Context, target string, entry bo
 		}
 	}
 
-	s.GetLogger().PrintlnWithOptions(
-		level.Debug,
-		status.Created.String(),
-		sypl.WithFields(logging.ToAPM(ctx, make(fields.Fields))),
-	)
+	if logging.DebugEnabled(s.GetLogger()) {
+		s.GetLogger().PrintlnWithOptions(
+			level.Debug,
+			status.Created.String(),
+			sypl.WithFields(logging.ToAPM(ctx, make(fields.Fields))),
+		)
+	}
 	s.GetCounterCreated().Add(1)
 
 	return nil
@@ -791,6 +793,12 @@ func New(ctx context.Context, path string, opts *bbolt.Options) (*Bolt, error) {
 	s, err := storage.New(ctx, Name)
 	if err != nil {
 		return nil, err
+	}
+
+	if ctx != nil {
+		if err := ctx.Err(); err != nil {
+			return nil, customapm.TraceError(ctx, err, s.GetLogger(), nil)
+		}
 	}
 
 	cfg := &Config{

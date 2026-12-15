@@ -65,7 +65,7 @@ type ElasticSearch struct {
 	closeOnce sync.Once
 
 	// Config is the ElasticSearch configuration.
-	Config Config `json:"-"`
+	Config Config `json:"-" validate:"-"`
 
 	// Target allows to set a static target. If it is empty, the target will be
 	// dynamic - the one set at the operation (count, create, delete, etc) time.
@@ -216,6 +216,12 @@ func elasticEnvelopeOptions[T any](target *string, options []storage.Func[T]) []
 
 // CreateIndex creates a new index in Elasticsearch.
 func (es *ElasticSearch) CreateIndex(ctx context.Context, name, mapping string) error {
+	if ctx != nil {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+	}
+
 	indexName, err := shared.TargetName(name, name)
 	if err != nil {
 		return err
@@ -237,6 +243,12 @@ func (es *ElasticSearch) CreateIndex(ctx context.Context, name, mapping string) 
 
 // DeleteIndex deletes a new index in Elasticsearch.
 func (es *ElasticSearch) DeleteIndex(ctx context.Context, name string) error {
+	if ctx != nil {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+	}
+
 	indexName, err := shared.TargetName(name, name)
 	if err != nil {
 		return err
@@ -850,6 +862,17 @@ func Query(
 	query string,
 	v any,
 ) error {
+	if ctx != nil {
+		if err := ctx.Err(); err != nil {
+			return customapm.TraceError(
+				ctx,
+				err,
+				s.GetLogger(),
+				s.GetCounterListedFailed(),
+			)
+		}
+	}
+
 	// Cast the storage to ElasticSearch.
 	esClient, ok := s.GetClient().(*elasticsearch.Client)
 	if !ok {
@@ -902,11 +925,13 @@ func Query(
 	//////
 
 	// Correlates the transaction, span and log, and logs it.
-	s.GetLogger().PrintlnWithOptions(
-		level.Debug,
-		status.Listed.String(),
-		sypl.WithFields(logging.ToAPM(ctx, make(fields.Fields))),
-	)
+	if logging.DebugEnabled(s.GetLogger()) {
+		s.GetLogger().PrintlnWithOptions(
+			level.Debug,
+			status.Listed.String(),
+			sypl.WithFields(logging.ToAPM(ctx, make(fields.Fields))),
+		)
+	}
 
 	//////
 	// Metrics.

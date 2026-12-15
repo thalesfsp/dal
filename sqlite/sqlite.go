@@ -6,12 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"strings"
 	"sync"
 
 	"github.com/doug-martin/goqu/v9"
 	"github.com/eapache/go-resiliency/retrier"
 	"github.com/jmoiron/sqlx"
-	"github.com/lib/pq"
 
 	// Import the driver.
 	_ "github.com/mattn/go-sqlite3"
@@ -101,10 +101,14 @@ func ToSQLString(s customsort.Sort) (string, error) {
 	return sqlFormatted, nil
 }
 
+func quoteSQLiteIdentifier(name string) string {
+	return `"` + strings.ReplaceAll(name, `"`, `""`) + `"`
+}
+
 func (p *SQLite) createDB(ctx context.Context, name string) error {
 	if _, err := p.
 		Client.
-		ExecContext(ctx, fmt.Sprintf("CREATE DATABASE %s", pq.QuoteIdentifier(name))); err != nil {
+		ExecContext(ctx, fmt.Sprintf("CREATE DATABASE %s", quoteSQLiteIdentifier(name))); err != nil {
 		return customerror.NewFailedToError("createDB", customerror.WithError(err))
 	}
 
@@ -520,7 +524,7 @@ func New(ctx context.Context, dataSource string) (*SQLite, error) {
 	r := retrier.New(retrier.ExponentialBackoff(3, shared.TimeoutPing), nil)
 
 	if err := r.RunCtx(ctx, func(ctx context.Context) error {
-		if err := client.Ping(); err != nil {
+		if err := client.PingContext(ctx); err != nil {
 			cE := customerror.NewFailedToError(
 				"ping",
 				customerror.WithError(err),

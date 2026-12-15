@@ -46,3 +46,6 @@ html
 resources/terraform/.terraform/
 
 *.db
+
+# Graphify
+graphify-out/

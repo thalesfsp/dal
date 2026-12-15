@@ -429,6 +429,12 @@ func New(ctx context.Context) (*Memory, error) {
 		return nil, err
 	}
 
+	if ctx != nil {
+		if err := ctx.Err(); err != nil {
+			return nil, customapm.TraceError(ctx, err, s.GetLogger(), nil)
+		}
+	}
+
 	//////
 	// Validation.
 	//////
