@@ -7,7 +7,7 @@ require (
 	github.com/stretchr/testify v1.12.1
 	github.com/thalesfsp/concurrentloop v1.6.0
 	github.com/thalesfsp/customerror/v2 v2.3.0
-	github.com/thalesfsp/params/v2 v2.0.1
+	github.com/thalesfsp/params/v2 v2.0.2
 	github.com/thalesfsp/status v1.0.22
 	github.com/thalesfsp/sypl/v2 v2.1.0
 	github.com/thalesfsp/validation v0.1.0
@@ -27,7 +27,7 @@ require (
 	github.com/mattn/go-colorable v0.1.16 // indirect
 	github.com/mattn/go-isatty v0.0.24 // indirect
 	github.com/pelletier/go-toml v1.9.5 // indirect
-	github.com/thalesfsp/configurer v1.3.35 // indirect
+	github.com/thalesfsp/configurer v1.7.1 // indirect
 	github.com/thalesfsp/customerror v1.2.9 // indirect
 	github.com/thalesfsp/randomness v0.1.0 // indirect
 	go.yaml.in/yaml/v3 v3.0.6 // indirect
