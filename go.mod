@@ -8,7 +8,7 @@ require (
 	github.com/thalesfsp/concurrentloop v1.6.0
 	github.com/thalesfsp/customerror/v2 v2.3.0
 	github.com/thalesfsp/params/v2 v2.0.1
-	github.com/thalesfsp/status v1.0.22
+	github.com/thalesfsp/status v1.0.23
 	github.com/thalesfsp/sypl/v2 v2.1.0
 	github.com/thalesfsp/validation v0.1.0
 )
