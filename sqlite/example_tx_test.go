@@ -9,8 +9,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/thalesfsp/dal/v3/sqlite"
-	"github.com/thalesfsp/dal/v3/storage"
+	"github.com/thalesfsp/dal/sqlite/v4"
+	"github.com/thalesfsp/dal/v4/storage"
 )
 
 // ExampleSQLite_WithTx groups two inserts into one all-or-nothing unit.

@@ -18,8 +18,8 @@ import (
 	"github.com/lib/pq/pqerror"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/thalesfsp/dal/v3/internal/shared"
-	"github.com/thalesfsp/dal/v3/storage"
+	"github.com/thalesfsp/dal/v4/adapter/shared"
+	"github.com/thalesfsp/dal/v4/storage"
 )
 
 // newPostgresTxIntegration connects to POSTGRES_HOST and creates a parent

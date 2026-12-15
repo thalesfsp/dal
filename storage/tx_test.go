@@ -9,8 +9,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/thalesfsp/dal/v3/memory"
-	"github.com/thalesfsp/dal/v3/storage"
+	"github.com/thalesfsp/dal/v4/memory"
+	"github.com/thalesfsp/dal/v4/storage"
 )
 
 // transactionerStorage is an IStorage that also implements ITransactioner.

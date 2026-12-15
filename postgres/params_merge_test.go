@@ -3,8 +3,8 @@ package postgres
 import (
 	"testing"
 
-	"github.com/thalesfsp/dal/v3/internal/paramtest"
-	"github.com/thalesfsp/dal/v3/storage"
+	"github.com/thalesfsp/dal/v4/adapter/paramtest"
+	"github.com/thalesfsp/dal/v4/storage"
 )
 
 func TestPostgres_MergesCallerParamsWithDefaults(t *testing.T) {

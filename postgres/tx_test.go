@@ -16,8 +16,8 @@ import (
 	"github.com/lib/pq/pqerror"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/thalesfsp/dal/v3/internal/sqltx"
-	"github.com/thalesfsp/dal/v3/storage"
+	"github.com/thalesfsp/dal/sqlcommon/v4/sqltx"
+	"github.com/thalesfsp/dal/v4/storage"
 )
 
 var errTxFn = errors.New("tx test: fn failed")

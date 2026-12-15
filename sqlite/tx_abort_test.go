@@ -13,7 +13,7 @@ import (
 	"github.com/mattn/go-sqlite3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/thalesfsp/dal/v3/storage"
+	"github.com/thalesfsp/dal/v4/storage"
 )
 
 // newSeededTxStore returns a one-connection store with item "dup" committed.

@@ -91,7 +91,7 @@ func CountFromMany(
 
 	r, errs := concurrentloop.Map(ctx, indexSlice(len(storages)), func(ctx context.Context, idx int) (int64, error) {
 		return Count(ctx, storages[idx], target, prm, options...)
-	}, concurrentloop.WithRemoveZeroValues(false))
+	}, concurrentloop.WithRemoveZeroValues(false), concurrentloop.WithRedactItemInError(true), concurrentloop.WithWaitOnCancel(true))
 
 	if len(errs) > 0 {
 		return nil, errs
@@ -119,7 +119,7 @@ func CreateIntoMany[T any](
 
 	r, errs := concurrentloop.Map(ctx, indexSlice(len(storages)), func(ctx context.Context, idx int) (string, error) {
 		return Create(ctx, storages[idx], id, target, t, prm, options...)
-	}, concurrentloop.WithRemoveZeroValues(false))
+	}, concurrentloop.WithRemoveZeroValues(false), concurrentloop.WithRedactItemInError(true), concurrentloop.WithWaitOnCancel(true))
 
 	if len(errs) > 0 {
 		return nil, errs
@@ -150,7 +150,7 @@ func DeleteFromMany(
 		}
 
 		return true, nil
-	}, concurrentloop.WithRemoveZeroValues(false))
+	}, concurrentloop.WithRemoveZeroValues(false), concurrentloop.WithRedactItemInError(true), concurrentloop.WithWaitOnCancel(true))
 
 	if len(errs) > 0 {
 		return nil, errs
@@ -179,7 +179,7 @@ func ListFromMany[T any](
 
 	r, errs := concurrentloop.Map(ctx, indexSlice(len(storages)), func(ctx context.Context, idx int) ([]T, error) {
 		return List[[]T](ctx, storages[idx], target, prm, options...)
-	}, concurrentloop.WithRemoveZeroValues(false))
+	}, concurrentloop.WithRemoveZeroValues(false), concurrentloop.WithRedactItemInError(true), concurrentloop.WithWaitOnCancel(true))
 
 	if len(errs) > 0 {
 		return nil, errs
@@ -207,7 +207,7 @@ func RetrieveFromMany[T any](
 
 	r, errs := concurrentloop.Map(ctx, indexSlice(len(storages)), func(ctx context.Context, idx int) (T, error) {
 		return Retrieve[T](ctx, storages[idx], id, target, prm, options...)
-	}, concurrentloop.WithRemoveZeroValues(false))
+	}, concurrentloop.WithRemoveZeroValues(false), concurrentloop.WithRedactItemInError(true), concurrentloop.WithWaitOnCancel(true))
 
 	if len(errs) > 0 {
 		return nil, errs
@@ -239,7 +239,7 @@ func UpdateIntoMany(
 		}
 
 		return true, nil
-	}, concurrentloop.WithRemoveZeroValues(false))
+	}, concurrentloop.WithRemoveZeroValues(false), concurrentloop.WithRedactItemInError(true), concurrentloop.WithWaitOnCancel(true))
 
 	if len(errs) > 0 {
 		return nil, errs
@@ -273,7 +273,7 @@ func CreateMany[T any](
 		}
 
 		return id, nil
-	}, concurrentloop.WithRemoveZeroValues(false))
+	}, concurrentloop.WithRemoveZeroValues(false), concurrentloop.WithRedactItemInError(true), concurrentloop.WithWaitOnCancel(true))
 
 	if len(errs) > 0 {
 		return nil, errs
@@ -302,7 +302,7 @@ func DeleteMany(
 		}
 
 		return true, nil
-	}, concurrentloop.WithRemoveZeroValues(false))
+	}, concurrentloop.WithRemoveZeroValues(false), concurrentloop.WithRedactItemInError(true), concurrentloop.WithWaitOnCancel(true))
 
 	if len(errs) > 0 {
 		return nil, errs
@@ -327,7 +327,7 @@ func RetrieveMany[T any](
 
 	r, errs := concurrentloop.Map(ctx, indexSlice(len(ids)), func(ctx context.Context, idx int) (T, error) {
 		return Retrieve[T](ctx, str, ids[idx], target, prm)
-	}, concurrentloop.WithRemoveZeroValues(false))
+	}, concurrentloop.WithRemoveZeroValues(false), concurrentloop.WithRedactItemInError(true), concurrentloop.WithWaitOnCancel(true))
 
 	if len(errs) > 0 {
 		return nil, errs
@@ -356,7 +356,7 @@ func UpdateMany[T any](
 		}
 
 		return true, nil
-	}, concurrentloop.WithRemoveZeroValues(false))
+	}, concurrentloop.WithRemoveZeroValues(false), concurrentloop.WithRedactItemInError(true), concurrentloop.WithWaitOnCancel(true))
 
 	if len(errs) > 0 {
 		return nil, errs

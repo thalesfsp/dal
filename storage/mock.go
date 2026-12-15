@@ -4,7 +4,7 @@ import (
 	"context"
 	"expvar"
 
-	"github.com/thalesfsp/customerror"
+	"github.com/thalesfsp/customerror/v2"
 	"github.com/thalesfsp/params/v2/count"
 	"github.com/thalesfsp/params/v2/create"
 	deleteparams "github.com/thalesfsp/params/v2/delete"

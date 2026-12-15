@@ -15,11 +15,11 @@ import (
 
 	// Import the driver.
 	_ "github.com/mattn/go-sqlite3"
-	"github.com/thalesfsp/customerror"
-	"github.com/thalesfsp/dal/v3/internal/customapm"
-	"github.com/thalesfsp/dal/v3/internal/envelope"
-	"github.com/thalesfsp/dal/v3/internal/shared"
-	"github.com/thalesfsp/dal/v3/storage"
+	"github.com/thalesfsp/customerror/v2"
+	"github.com/thalesfsp/dal/v4/adapter/customapm"
+	"github.com/thalesfsp/dal/v4/adapter/envelope"
+	"github.com/thalesfsp/dal/v4/adapter/shared"
+	"github.com/thalesfsp/dal/v4/storage"
 	"github.com/thalesfsp/params/v2/count"
 	"github.com/thalesfsp/params/v2/create"
 	"github.com/thalesfsp/params/v2/customsort"
@@ -51,10 +51,10 @@ var (
 // it.
 var driverName = Name
 
-// Config is the postgres configuration.
+// Config is the sqlite configuration.
 type Config struct {
-	DataSourceName string `json:"dataSourceName" validate:"required"`
-	DriverName     string `json:"driverName"     validate:"required"`
+	DataSourceName string `json:"-"          validate:"required"`
+	DriverName     string `json:"driverName" validate:"required"`
 }
 
 // SQLite storage definition.

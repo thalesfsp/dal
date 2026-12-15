@@ -5,10 +5,10 @@
 ## Install
 
 ```sh
-go get github.com/thalesfsp/dal/v3/storage
+go get github.com/thalesfsp/dal/v4/storage
 ```
 
-The module path in `go.mod` is `github.com/thalesfsp/dal/v3`. Go 1.26.11 or later is required. Local development and CI use Go 1.26.11. Run `mise exec -- make ci` to run the same lint, race tests, and coverage report as hosted CI. Hosted CI also runs the existing integration suite against its service containers. Run `mise run vuln` for the pinned vulnerability scan.
+Root `github.com/thalesfsp/dal/v4` only includes core interfaces (`storage`, `tracing`) and the zero-dependency `memory` and `file` adapters. Install only the backend or telemetry submodules you use (for example `go get github.com/thalesfsp/dal/postgres/v4`, `go get github.com/thalesfsp/dal/sqlite/v4`, `go get github.com/thalesfsp/dal/elasticapm/v4`). Go 1.26.11 or later is required. Local development and CI use Go 1.26.11. Run `mise exec -- make ci` to run the same lint, race tests, and coverage report as hosted CI. Hosted CI also runs the existing integration suite against its service containers. Run `mise run vuln` for the pinned vulnerability scan.
 
 ## Adapters
 
@@ -38,7 +38,7 @@ import (
 	"context"
 	"fmt"
 
-	"github.com/thalesfsp/dal/v3/memory"
+	"github.com/thalesfsp/dal/v4/memory"
 	"github.com/thalesfsp/params/v2/count"
 	"github.com/thalesfsp/params/v2/create"
 	"github.com/thalesfsp/params/v2/customsort"
@@ -174,7 +174,7 @@ Every operation runs inside a span started on the installed `tracing.Tracer`, an
 To send dal's spans, errors and log-correlation fields (`trace.id`, `transaction.id`, `span.id`) to Elastic APM, enable it once at start-up, before the first operation:
 
 ```go
-import "github.com/thalesfsp/dal/v3/elasticapm"
+import "github.com/thalesfsp/dal/elasticapm/v4"
 
 elasticapm.Enable() // uses apm.DefaultTracer, configured by the ELASTIC_APM_* variables
 

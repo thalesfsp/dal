@@ -12,7 +12,7 @@ import (
 	"github.com/mattn/go-sqlite3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/thalesfsp/dal/v3/storage"
+	"github.com/thalesfsp/dal/v4/storage"
 )
 
 // boundaryEscapes are statements that try to end WithTx's transaction from

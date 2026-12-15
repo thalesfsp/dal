@@ -9,6 +9,7 @@ HAS_DOCKER_COMPOSE := $(shell command -v docker-compose;)
 GOLANGCI_LINT := github.com/golangci/golangci-lint/v2/cmd/golangci-lint@v2.15.0
 CONFIGURER := github.com/thalesfsp/configurer@v1.7.1
 CI_TARGETS := lint test coverage
+SUBMODULES := sqlcommon elasticapm bolt dynamodb elasticsearch mongodb mysql postgres redis s3 sftp sqlite
 
 # Keep Go subprocesses on the same installation when mise sets GOROOT.
 ifneq ($(strip $(GOROOT)),)
@@ -69,18 +70,30 @@ endif
 	@godoc -http :6060
 
 lint:
-	@go run $(GOLANGCI_LINT) run --timeout 10m -v -c .golangci.yml ./... && echo "Lint OK"
+	@go run $(GOLANGCI_LINT) run --timeout 10m -v -c .golangci.yml ./... && \
+	for m in $(SUBMODULES); do \
+		echo "=== lint $$m ===" && \
+		(cd $$m && go run $(GOLANGCI_LINT) run --timeout 10m -v -c ../.golangci.yml ./...) || exit 1; \
+	done && echo "Lint OK"
 
 graphify:
 	@graphify extract . --code-only && graphify cluster-only . --no-label && echo "Graphify OK"
 
 test:
 	@ENVIRONMENT="testing" go run $(CONFIGURER) l d -f testing.env -- go test -timeout 30s -short -v -race -cover \
-	-coverprofile=coverage.out ./... && echo "Test OK"
+	-coverprofile=coverage.out ./... && \
+	for m in $(SUBMODULES); do \
+		echo "=== test $$m ===" && \
+		(cd $$m && ENVIRONMENT="testing" go run $(CONFIGURER) l d -f ../testing.env -- go test -timeout 90s -short -v -race -cover ./...) || exit 1; \
+	done && echo "Test OK"
 
 test-integration:
 	@ENVIRONMENT="integration" go run $(CONFIGURER) l d -f integration.env -- go test -timeout 120s -v -race \
-	-cover -coverprofile=coverage.out ./... && echo "Integration test OK"
+	-cover -coverprofile=coverage.out ./... && \
+	for m in $(SUBMODULES); do \
+		echo "=== integration test $$m ===" && \
+		(cd $$m && ENVIRONMENT="integration" go run $(CONFIGURER) l d -f ../integration.env -- go test -timeout 180s -v -race -cover ./...) || exit 1; \
+	done && echo "Integration test OK"
 
 test-integration-local:
 	@ENVIRONMENT="integration" go run $(CONFIGURER) l d -f integration-local.env -- go test -timeout 120s -v -race \

@@ -7,7 +7,7 @@
 //	tracing.Set(myTracer)
 //
 // The Elastic APM implementation lives in the opt-in package
-// github.com/thalesfsp/dal/v3/elasticapm; only programs that import it link
+// github.com/thalesfsp/dal/elasticapm/v4; only programs that import it link
 // Elastic APM.
 package tracing
 

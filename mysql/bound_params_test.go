@@ -8,8 +8,8 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
-	"github.com/thalesfsp/dal/v3/internal/shared"
-	"github.com/thalesfsp/dal/v3/internal/sqltest"
+	"github.com/thalesfsp/dal/sqlcommon/v4/sqltest"
+	"github.com/thalesfsp/dal/v4/adapter/shared"
 )
 
 var (

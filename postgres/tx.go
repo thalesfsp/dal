@@ -8,9 +8,9 @@ import (
 
 	"github.com/lib/pq"
 	"github.com/lib/pq/pqerror"
-	"github.com/thalesfsp/customerror"
-	"github.com/thalesfsp/dal/v3/internal/sqltx"
-	"github.com/thalesfsp/dal/v3/storage"
+	"github.com/thalesfsp/customerror/v2"
+	"github.com/thalesfsp/dal/sqlcommon/v4/sqltx"
+	"github.com/thalesfsp/dal/v4/storage"
 )
 
 // Enforces ITransactioner interface implementation.

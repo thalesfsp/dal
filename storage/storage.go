@@ -5,9 +5,9 @@ import (
 	"expvar"
 	"fmt"
 
-	"github.com/thalesfsp/dal/v3/internal/customapm"
-	"github.com/thalesfsp/dal/v3/internal/logging"
-	"github.com/thalesfsp/dal/v3/internal/metrics"
+	"github.com/thalesfsp/dal/v4/adapter/customapm"
+	"github.com/thalesfsp/dal/v4/adapter/logging"
+	"github.com/thalesfsp/dal/v4/internal/metrics"
 	"github.com/thalesfsp/status"
 	"github.com/thalesfsp/sypl/v2"
 	"github.com/thalesfsp/sypl/v2/level"

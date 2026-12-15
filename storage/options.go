@@ -3,7 +3,7 @@ package storage
 import (
 	"context"
 
-	"github.com/thalesfsp/customerror"
+	"github.com/thalesfsp/customerror/v2"
 )
 
 //////

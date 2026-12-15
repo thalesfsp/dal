@@ -10,9 +10,9 @@ import (
 	"github.com/aws/aws-sdk-go-v2/feature/dynamodb/attributevalue"
 	awsdynamodb "github.com/aws/aws-sdk-go-v2/service/dynamodb"
 	"github.com/aws/aws-sdk-go-v2/service/dynamodb/types"
-	"github.com/thalesfsp/customerror"
-	"github.com/thalesfsp/dal/v3/internal/shared"
-	"github.com/thalesfsp/dal/v3/storage"
+	"github.com/thalesfsp/customerror/v2"
+	"github.com/thalesfsp/dal/v4/adapter/shared"
+	"github.com/thalesfsp/dal/v4/storage"
 	"github.com/thalesfsp/params/v2/create"
 )
 

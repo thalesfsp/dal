@@ -21,8 +21,8 @@ import (
 	"github.com/mattn/go-sqlite3"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/thalesfsp/dal/v3/internal/sqltx"
-	"github.com/thalesfsp/dal/v3/storage"
+	"github.com/thalesfsp/dal/sqlcommon/v4/sqltx"
+	"github.com/thalesfsp/dal/v4/storage"
 )
 
 // txDSNQuery is the DSN query every transaction test relies on: the busy

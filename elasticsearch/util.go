@@ -6,8 +6,8 @@ import (
 	"strings"
 
 	"github.com/elastic/go-elasticsearch/v8/esapi"
-	"github.com/thalesfsp/customerror"
-	"github.com/thalesfsp/dal/v3/internal/shared"
+	"github.com/thalesfsp/customerror/v2"
+	"github.com/thalesfsp/dal/v4/adapter/shared"
 )
 
 // maxCausedByDepth bounds the recursion when walking nested `caused_by`

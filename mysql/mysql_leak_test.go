@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/thalesfsp/dal/v3/internal/shared"
+	"github.com/thalesfsp/dal/v4/adapter/shared"
 )
 
 // The constructor `New` opens a *sqlx.DB with sqlx.Open (which does not

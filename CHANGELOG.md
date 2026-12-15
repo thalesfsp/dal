@@ -11,6 +11,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.0.0] - 2026-12-15
+### Changed (BREAKING)
+- **Major module path bump to `github.com/thalesfsp/dal/v4`** and split heavy external-driver adapters, shared SQL helpers, and Elastic APM into independent nested Go modules:
+  - Core root module `github.com/thalesfsp/dal/v4` keeps only `storage`, `tracing`, stdlib-only `memory` and `file` adapters, `adapter/*` shared/testing helpers, `internal/metrics`, and `internal/coreguard`.
+  - Nested backend modules (zero unused driver bloat in core or sibling backends):
+    - `github.com/thalesfsp/dal/bolt/v4`
+    - `github.com/thalesfsp/dal/dynamodb/v4`
+    - `github.com/thalesfsp/dal/elasticsearch/v4`
+    - `github.com/thalesfsp/dal/mongodb/v4`
+    - `github.com/thalesfsp/dal/mysql/v4`
+    - `github.com/thalesfsp/dal/postgres/v4`
+    - `github.com/thalesfsp/dal/redis/v4`
+    - `github.com/thalesfsp/dal/s3/v4`
+    - `github.com/thalesfsp/dal/sftp/v4`
+    - `github.com/thalesfsp/dal/sqlite/v4`
+  - Nested support modules: `github.com/thalesfsp/dal/sqlcommon/v4` and `github.com/thalesfsp/dal/elasticapm/v4`.
+- Migrated all `dal` modules to `github.com/thalesfsp/customerror/v2` (`v2.3.0`), `github.com/thalesfsp/concurrentloop` (`v1.6.0`), and `github.com/thalesfsp/validation` (`v0.1.0`).
+- Redacted `DataSourceName` (`json:"-"`) in SQL configs and enabled `concurrentloop.WithRedactItemInError(true)` + `concurrentloop.WithWaitOnCancel(true)` in `storage` fan-out loops.
+- Decoupled adapter envelope unit tests from `go.elastic.co/apm` via `adapter/tracingtest`.
+
 ## [3.2.0] - 2026-12-08
 ### Added
 - **Transactions for the SQL adapters `sqlite` and `postgres`.** Group several

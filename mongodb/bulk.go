@@ -4,9 +4,9 @@ import (
 	"context"
 	"errors"
 
-	"github.com/thalesfsp/customerror"
-	"github.com/thalesfsp/dal/v3/internal/shared"
-	"github.com/thalesfsp/dal/v3/storage"
+	"github.com/thalesfsp/customerror/v2"
+	"github.com/thalesfsp/dal/v4/adapter/shared"
+	"github.com/thalesfsp/dal/v4/storage"
 	"github.com/thalesfsp/params/v2/create"
 	"go.mongodb.org/mongo-driver/v2/bson"
 	"go.mongodb.org/mongo-driver/v2/mongo"

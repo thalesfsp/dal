@@ -1,3 +1,26 @@
+# Migrating from v3 to v4
+
+This guide covers the breaking module-layout and dependency changes between `v3.3.0` and `v4.0.0`.
+
+## 1. Root `dal/v4` module and nested backend submodules
+
+Root `github.com/thalesfsp/dal/v4` now contains only core interfaces, stdlib-only adapters (`memory`, `file`), `tracing`, and adapter helpers. External-driver backends, shared SQL helpers, and Elastic APM moved to nested Go modules so lightweight consumers never download or link unused database/cloud/APM dependencies:
+
+| v3 import path | v4 module & import path |
+| --- | --- |
+| `github.com/thalesfsp/dal/v3/storage` | `github.com/thalesfsp/dal/v4/storage` |
+| `github.com/thalesfsp/dal/v3/tracing` | `github.com/thalesfsp/dal/v4/tracing` |
+| `github.com/thalesfsp/dal/v3/memory` | `github.com/thalesfsp/dal/v4/memory` |
+| `github.com/thalesfsp/dal/v3/file` | `github.com/thalesfsp/dal/v4/file` |
+| `github.com/thalesfsp/dal/v3/elasticapm` | `github.com/thalesfsp/dal/elasticapm/v4` |
+| `github.com/thalesfsp/dal/v3/<backend>` (`bolt`, `dynamodb`, `elasticsearch`, `mongodb`, `mysql`, `postgres`, `redis`, `s3`, `sftp`, `sqlite`) | `github.com/thalesfsp/dal/<backend>/v4` |
+
+## 2. `customerror/v2`
+
+Public errors returned by `dal/v4` and its nested modules now use `github.com/thalesfsp/customerror/v2`. Update callers using `customerror.To` / `customerror.IsHTTPStatus` to import `github.com/thalesfsp/customerror/v2`.
+
+---
+
 # Migrating from v2 to v3
 
 This guide covers the caller-visible changes between v2.2.3 and v3.0.0.

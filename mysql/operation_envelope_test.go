@@ -9,19 +9,16 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	"github.com/thalesfsp/customerror"
-	"github.com/thalesfsp/dal/v3/elasticapm"
-	"github.com/thalesfsp/dal/v3/internal/shared"
-	"github.com/thalesfsp/dal/v3/storage"
-	"github.com/thalesfsp/dal/v3/tracing"
+	"github.com/thalesfsp/customerror/v2"
+	"github.com/thalesfsp/dal/v4/adapter/shared"
+	"github.com/thalesfsp/dal/v4/adapter/tracingtest"
+	"github.com/thalesfsp/dal/v4/storage"
 	"github.com/thalesfsp/params/v2/count"
 	"github.com/thalesfsp/params/v2/create"
 	deleteparams "github.com/thalesfsp/params/v2/delete"
 	"github.com/thalesfsp/params/v2/list"
 	"github.com/thalesfsp/params/v2/retrieve"
 	"github.com/thalesfsp/params/v2/update"
-	"go.elastic.co/apm/apmtest"
-	"go.elastic.co/apm/transport/transporttest"
 )
 
 type mysqlEnvelopeCase struct {
@@ -44,16 +41,9 @@ func mysqlEnvelopeHooks[T any](preErr error, events *[]string) []storage.Func[T]
 	}
 }
 
-func recordMysqlEnvelope(t *testing.T, fn func() (any, error)) (any, transporttest.Payloads, error) {
+func recordMysqlEnvelope(t *testing.T, fn func() (any, error)) (any, tracingtest.Payloads, error) {
 	t.Helper()
-	tracer := apmtest.NewRecordingTracer()
-	previous := tracing.Set(elasticapm.New(tracer.Tracer))
-	got, err := fn()
-	tracer.Flush(nil)
-	payloads := tracer.Payloads()
-	tracing.Set(previous)
-	tracer.Close()
-	return got, payloads, err
+	return tracingtest.Record(t, fn)
 }
 
 func runMysqlEnvelopeCase(t *testing.T, tc mysqlEnvelopeCase) {

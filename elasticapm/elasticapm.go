@@ -14,10 +14,9 @@ package elasticapm
 
 import (
 	"context"
-	"errors"
 	"fmt"
 
-	"github.com/thalesfsp/dal/v3/tracing"
+	"github.com/thalesfsp/dal/v4/tracing"
 	"go.elastic.co/apm"
 )
 
@@ -107,13 +106,36 @@ func (t *Tracer) RecordError(ctx context.Context, err error) {
 		s.Outcome = outcomeFailure
 	}
 
-	for unwrapped := errors.Unwrap(err); unwrapped != nil; unwrapped = errors.Unwrap(err) {
-		err = unwrapped
-	}
+	err = unwrapInnermost(err)
 
 	if apmErr := apm.CaptureError(ctx, err); apmErr != nil {
 		apmErr.Send()
 	}
+}
+
+func unwrapInnermost(err error) error {
+	for err != nil {
+		switch u := err.(type) { //nolint:errorlint // intentionally inspects each error wrapper node in sequence
+		case interface{ Unwrap() error }:
+			next := u.Unwrap()
+			if next == nil {
+				return err
+			}
+
+			err = next
+		case interface{ Unwrap() []error }:
+			errs := u.Unwrap()
+			if len(errs) == 0 || errs[0] == nil {
+				return err
+			}
+
+			err = errs[0]
+		default:
+			return err
+		}
+	}
+
+	return nil
 }
 
 // LogFields returns the `trace.id`, `transaction.id` and `span.id` of the APM

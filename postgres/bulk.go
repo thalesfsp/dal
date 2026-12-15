@@ -3,8 +3,8 @@ package postgres
 import (
 	"context"
 
-	"github.com/thalesfsp/dal/v3/internal/sqlbulk"
-	"github.com/thalesfsp/dal/v3/storage"
+	"github.com/thalesfsp/dal/sqlcommon/v4/sqlbulk"
+	"github.com/thalesfsp/dal/v4/storage"
 	"github.com/thalesfsp/params/v2/create"
 )
 

@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/assert"
-	"github.com/thalesfsp/dal/v3/internal/shared"
+	"github.com/thalesfsp/dal/v4/adapter/shared"
 	"github.com/thalesfsp/params/v2/create"
 	deleteparams "github.com/thalesfsp/params/v2/delete"
 	"github.com/thalesfsp/params/v2/list"
