@@ -58,8 +58,8 @@ github.com/thalesfsp/randomness v0.1.0 h1:ei0BBwqlIVWywF/bBHB6df6Y9YNmAXAhYHO2xs
 github.com/thalesfsp/randomness v0.1.0/go.mod h1:okvlK37pwAaPMpsMGfFfcTyvhPVBUVkSWe6ueeyQjZ4=
 github.com/thalesfsp/status v1.0.22 h1:XAajv9dp5piEIOpgaqld9RPPPEi+lbCiGHWqElmqs7M=
 github.com/thalesfsp/status v1.0.22/go.mod h1:ZwlaaU4tPETPq/wf3bsS/sVqSQpMUPMK7iTqkSSJqVY=
-github.com/thalesfsp/sypl/v2 v2.1.0 h1:5F+94hF393X7ErQT+Y6BZiR6S+r6U7KRNP5v7PfXE0k=
-github.com/thalesfsp/sypl/v2 v2.1.0/go.mod h1:75YmjJyGmGSkb6LoJz/f4ICRRb+qVMGMMsof3292LJc=
+github.com/thalesfsp/sypl/v2 v2.2.0 h1:V5Y6lFOmL3FguhEFyNjxrhZG3kVySwV1cgTUKCxNmeU=
+github.com/thalesfsp/sypl/v2 v2.2.0/go.mod h1:75YmjJyGmGSkb6LoJz/f4ICRRb+qVMGMMsof3292LJc=
 github.com/thalesfsp/validation v0.1.0 h1:rJbSXIdhFIdHQFoYRajAcl9PLPacxVpCym5LcuTqvMs=
 github.com/thalesfsp/validation v0.1.0/go.mod h1:+2nIKjXHD+ys4PBKVxs2PSRNZjMVORYE2oSZUftmXs4=
 go.yaml.in/yaml/v3 v3.0.6 h1:zcDfvjXEqTQmpjniUBLc91xYJMB2c4QOFxEF/LCEckM=
